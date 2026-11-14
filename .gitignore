@@ -1,0 +1,24 @@
+# Everything derived from the game, keys and local captures stays local. Never commit.
+private/
+.venv/
+__pycache__/
+*.pyc
+
+# Game files, wherever they are dropped.
+*.dll
+*.exe
+*.pdb
+*.emz
+*.emb
+*.emm
+*.emo
+*.ema
+*.eaf
+*.csb
+*.bac
+*.bcm
+*.m4s
+*.usm
+*.rdc
+*.keys
+*.apk
