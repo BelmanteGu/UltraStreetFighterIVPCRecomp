@@ -310,7 +310,7 @@ def main():
     }
     os.makedirs(a.out, exist_ok=True)
     with open(os.path.join(a.out, "functions.json"), "w") as fh:
-        json.dump({"stats": stats, "functions": [
+        json.dump({"stats": stats, "noreturn": sorted(disc.d.noreturn), "functions": [
             {"start": f.start, "end": f.end, "insns": len(f.insns), "returns": f.returns,
              "origin": disc.origin.get(f.start, "?"), "calls": sorted(f.calls), "tails": sorted(f.tails),
              "tables": [{"jump": t.jump_at, "table": t.table, "count": t.count, "index": t.index_table,

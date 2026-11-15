@@ -1,0 +1,232 @@
+#!/usr/bin/env python3
+"""The x86-32 -> C lifter (M4): every function of SSFIV.exe as a C function `void f_<addr>(CPU *c)`.
+
+What it does: reads private/analysis/functions.json (tools/funcs/discover.py), walks each function again with the final
+list of starts, translates every instruction (emit_int / emit_x87 / emit_sse) and its control flow:
+  * jumps inside the function are `goto`; a switch table is a C `switch` on the address read from the table;
+  * a direct call pushes the return address on the guest stack and calls the lifted function; registers live in C
+    locals and are written back to CPU around calls (SYNC) and read again after (LOAD);
+  * `ret n` pops the return address and n bytes and returns; a jump to another function is a tail call;
+  * indirect calls and jumps go through usf_icall (the runtime's address -> function table, imports included).
+A function with an instruction not handled yet becomes a stub that stops with its address and the reason, and is
+counted in the census. Output (game-derived, so in private/): lifted_NNN.c files, lifted.h, lifted_table.c.
+What it does not do: run anything, or check the result (tools/lift/difftest does that against the original code).
+
+usage: .venv/bin/python -I tools/lift/lift.py [--out private/lifted] [--only 0x401000,...] [--per-file 400]
+"""
+import argparse
+import collections
+import json
+import os
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(HERE, "..", "funcs"))
+from capstone import CS_ARCH_X86, CS_MODE_32, Cs  # noqa: E402
+from capstone import x86 as X  # noqa: E402
+
+import emit_int  # noqa: E402
+import emit_sse  # noqa: E402
+import emit_x87  # noqa: E402
+from descent import Descent  # noqa: E402
+from ops import Ops, Unsupported, hexu  # noqa: E402
+from pe32 import DEFAULT_GAME, Image  # noqa: E402
+
+REGS = ("eax", "ecx", "edx", "ebx", "esp", "ebp", "esi", "edi")
+SYNC = " ".join("c->%s = %s;" % (r, r) for r in REGS)
+LOAD = " ".join("%s = c->%s;" % (r, r) for r in REGS)
+JCC = {"jo", "jno", "jb", "jae", "je", "jne", "jbe", "ja", "js", "jns", "jp", "jnp", "jl", "jge", "jle", "jg"}
+HEADER = '#include "usf/cpu.h"\n#include "usf/flags.h"\n#include "usf/x87.h"\n#include "lifted.h"\n'
+
+
+def fname(a):
+    return "f_%08X" % a
+
+
+class FuncLifter:
+    def __init__(self, img, md, f, starts, noreturn):
+        self.img, self.md, self.f = img, md, f
+        self.starts, self.noreturn = starts, noreturn
+        self.tables = {t.jump_at: t for t in f.tables}
+
+    def decode(self, a):
+        off = a - self.img.text_start
+        for ins in self.md.disasm(self.img.mem[a - self.img.base: a - self.img.base + 16], a, 1):
+            return ins
+        raise Unsupported("undecodable at %08X" % a)
+
+    def tail(self, t):
+        return "{ %s %s(c); return; }" % (SYNC, fname(t))
+
+    def goto(self, t):
+        if t in self.f.insns:
+            return "goto L_%08X;" % t
+        if t in self.starts:
+            return self.tail(t)
+        return "usf_unknown(c, %s, \"jump outside the function\");" % hexu(t)
+
+    def control(self, ins, o):
+        """C for a control-flow instruction, or None if it is not one."""
+        m, a, nxt = ins.mnemonic, ins.address, ins.address + ins.size
+        ops = ins.operands
+        if m in JCC:
+            return ["if (%s) %s" % (emit_int.cond(m[1:]), self.goto(ops[0].imm & 0xFFFFFFFF))]
+        if m in ("loop", "loope", "loopne", "jecxz"):
+            t = self.goto(ops[0].imm & 0xFFFFFFFF)
+            if m == "jecxz":
+                return ["if (!ecx) %s" % t]
+            extra = {"loop": "", "loope": " && CC_E(fk, fr, fa, fb)", "loopne": " && !CC_E(fk, fr, fa, fb)"}[m]
+            return ["ecx--; if (ecx%s) %s" % (extra, t)]
+        if m == "jmp":
+            op = ops[0]
+            if op.type == X.X86_OP_IMM:
+                return [self.goto(op.imm & 0xFFFFFFFF)]
+            tab = self.tables.get(a)
+            target = o.read(op, 4)
+            if tab is not None:
+                cases = " ".join("case %s: goto L_%08X;" % (hexu(t), t) for t in sorted(set(tab.targets))
+                                 if t in self.f.insns)
+                return ["{ uint32_t t = %s; switch (t) { %s default: usf_unknown(c, t, \"switch target\"); } }"
+                        % (target, cases)]
+            return ["{ uint32_t t = %s; %s usf_icall(c, t); return; }" % (target, SYNC)]
+        if m == "call":
+            op = ops[0]
+            push = "esp -= 4u; W32(esp, %s);" % hexu(nxt)
+            if op.type == X.X86_OP_IMM:
+                t = op.imm & 0xFFFFFFFF
+                if t == nxt:                                        # call $+5: pushes its own address (get EIP)
+                    return [push]
+                after = " usf_unknown(c, %s, \"returned from a no-return call\");" % hexu(nxt) \
+                    if t in self.noreturn else ""
+                if t in self.starts:
+                    return ["%s %s %s(c); %s%s" % (push, SYNC, fname(t), LOAD, after)]
+                return ["%s %s usf_icall(c, %s); %s%s" % (push, SYNC, hexu(t), LOAD, after)]
+            return ["{ uint32_t t = %s; %s %s usf_icall(c, t); %s }" % (o.read(op, 4), push, SYNC, LOAD)]
+        if m in ("ret", "retn"):
+            n = ops[0].imm if ops else 0
+            return ["esp += %du; %s return;" % (4 + n, SYNC)]
+        return None
+
+    def lift(self):
+        f = self.f
+        if not f.insns:
+            raise Unsupported("empty function")
+        addrs = sorted(f.insns)
+        decoded = [self.decode(a) for a in addrs]
+        targets = {f.start}
+        for ins in decoded:
+            if ins.mnemonic in JCC or ins.mnemonic in ("jmp", "loop", "loope", "loopne", "jecxz"):
+                op = ins.operands[0]
+                if op.type == X.X86_OP_IMM:
+                    targets.add(op.imm & 0xFFFFFFFF)
+        for t in f.tables:
+            targets.update(t.targets)
+        for i, ins in enumerate(decoded):                    # fall-through to a non-adjacent address needs a label
+            nxt = ins.address + ins.size
+            if nxt in f.insns and (i + 1 >= len(decoded) or decoded[i + 1].address != nxt):
+                targets.add(nxt)
+        body = []
+        for i, ins in enumerate(decoded):
+            o = Ops(ins)
+            if ins.address in targets:
+                body.append("L_%08X:" % ins.address)
+            stmts = self.control(ins, o)
+            terminal = stmts is not None and ins.mnemonic in ("jmp", "ret", "retn")
+            if stmts is None:
+                for em in (emit_int, emit_x87, emit_sse):
+                    stmts = em.emit(ins, o)
+                    if stmts is not None:
+                        break
+                if stmts is None:
+                    raise Unsupported(ins.mnemonic)
+                if ins.mnemonic in ("int3", "ud2", "hlt"):
+                    terminal = True
+            if ins.mnemonic == "call" and ins.operands[0].type == X.X86_OP_IMM and \
+                    (ins.operands[0].imm & 0xFFFFFFFF) in self.noreturn:
+                terminal = True
+            body.append("    /* %08X %s %s */ " % (ins.address, ins.mnemonic, ins.op_str) + " ".join(stmts))
+            if not terminal:
+                nxt = ins.address + ins.size
+                if i + 1 >= len(decoded) or decoded[i + 1].address != nxt:
+                    if nxt in f.insns:
+                        body.append("    goto L_%08X;" % nxt)
+                    elif nxt in self.starts:
+                        body.append("    " + self.tail(nxt))
+                    else:
+                        body.append("    usf_unknown(c, %s, \"ran off the end of the function\");" % hexu(nxt))
+        head = ["void %s(CPU *c) {" % fname(f.start),
+                "    uint32_t " + ", ".join("%s = c->%s" % (r, r) for r in REGS) + ";",
+                "    uint32_t fk = 0, fr = 0, fa = 0, fb = 0;",
+                "    (void)fk; (void)fr; (void)fa; (void)fb;"]
+        if addrs[0] != f.start:
+            head.append("    goto L_%08X;" % f.start)
+        return "\n".join(head + body + ["}"]) + "\n"
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--game", default=DEFAULT_GAME)
+    ap.add_argument("--analysis", default="private/analysis")
+    ap.add_argument("--out", default="private/lifted")
+    ap.add_argument("--only", help="comma-separated function addresses")
+    ap.add_argument("--per-file", type=int, default=400)
+    a = ap.parse_args()
+    t0 = time.time()
+    img = Image(os.path.join(a.game, "SSFIV.exe"))
+    data = json.load(open(os.path.join(a.analysis, "functions.json")))
+    starts = {f["start"] for f in data["functions"]}
+    noreturn = set(data.get("noreturn", []))
+    d = Descent(img)
+    d.noreturn = noreturn
+    md = Cs(CS_ARCH_X86, CS_MODE_32)
+    md.detail = True
+    todo = sorted(starts)
+    if a.only:
+        todo = [int(x, 16) for x in a.only.split(",")]
+    nexts = sorted(starts)
+    import bisect
+    os.makedirs(a.out, exist_ok=True)
+    reasons, lifted, failed, chunks = collections.Counter(), 0, [], []
+    cur = []
+    for s in todo:
+        i = bisect.bisect_right(nexts, s)
+        f = d.run(s, starts.__contains__, nexts[i] if i < len(nexts) else img.text_end)
+        try:
+            cur.append(FuncLifter(img, md, f, starts, noreturn).lift())
+            lifted += 1
+        except (Unsupported, KeyError, IndexError, ValueError, TypeError, AttributeError) as e:
+            why = str(e) if isinstance(e, Unsupported) else "lifter error: %s %s" % (type(e).__name__, e)
+            reasons[why] += 1
+            failed.append((s, why))
+            cur.append("void %s(CPU *c) { usf_unknown(c, %s, \"not lifted: %s\"); }\n" % (
+                fname(s), hexu(s), why.replace('"', "'")))
+        if len(cur) >= a.per_file:
+            chunks.append(cur)
+            cur = []
+    if cur:
+        chunks.append(cur)
+    for n, ch in enumerate(chunks):
+        with open(os.path.join(a.out, "lifted_%03d.c" % n), "w") as fh:
+            fh.write(HEADER + "\n".join(ch))
+    with open(os.path.join(a.out, "lifted.h"), "w") as fh:
+        fh.write("#pragma once\n#include \"usf/cpu.h\"\n" + "".join("void %s(CPU *c);\n" % fname(s) for s in sorted(starts)))
+    with open(os.path.join(a.out, "lifted_table.c"), "w") as fh:
+        fh.write('#include "lifted.h"\n#include "usf/table.h"\nconst USFEntry usf_table[] = {\n')
+        fh.write("".join("    {%s, %s},\n" % (hexu(s), fname(s)) for s in sorted(starts)))
+        fh.write("};\nconst unsigned usf_table_count = %d;\n" % len(starts))
+    with open(os.path.join(a.out, "census.json"), "w") as fh:
+        json.dump({"lifted": lifted, "failed": len(failed), "reasons": reasons.most_common(),
+                   "failed_list": [[hex(s), w] for s, w in failed]}, fh, indent=1)
+    total = lifted + len(failed)
+    print("functions: %d, lifted %d (%.2f%%), stubs %d; %d files in %s; %.0f s" % (
+        total, lifted, 100.0 * lifted / max(total, 1), len(failed), len(chunks), a.out, time.time() - t0))
+    print("not handled yet (functions):")
+    for why, n in reasons.most_common(25):
+        print("  %6d  %s" % (n, why))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

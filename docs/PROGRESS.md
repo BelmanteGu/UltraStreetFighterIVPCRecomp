@@ -3,6 +3,17 @@
 Dated entries, newest first. Each entry says what was done, what was verified (and where) and links its study and
 screenshots.
 
+## 2026-11-14: M4, x86-32 -> C lifter (first version)
+
+- Order decided: playable on the PC first (Linux, native Vulkan, our code), then the same code on Android. Generated
+  code in C (not Rust: same LLVM machine code, all-unsafe memory, slower builds), runtime in C/C++.
+- `runtime/include/usf/`: `cpu.h` (machine state, guest memory), `flags.h` (lazy flags), `x87.h` (stack of doubles
+  with precision control), `table.h` (address -> function table).
+- `tools/lift/`: `ops.py`, `emit_int.py`, `emit_x87.py`, `emit_sse.py`, `lift.py`, `build_check.sh`.
+- Verified on this PC: 44,513 of 44,793 functions lifted (99.37%); all 112 generated files compile with 0 errors for
+  x86-64 and arm64 (NDK r28c). Not yet run or compared with the original code.
+- Study: [lifter-1411](studies/lifter-1411.md). Screenshot: `media/m4-lift-census.jpg`.
+
 ## 2026-11-14: M2, function discovery (first version)
 
 - `tools/funcs/`: `pe32.py` (image at its base, IAT and export names), `descent.py` (recursive descent of one

@@ -1,5 +1,8 @@
 # Plan
 
+**Order:** first playable on the PC (Linux x86-64, native Vulkan, our own recompiled code and runtime: no Wine or
+Proton), then the same code built for Android arm64.
+
 **Goal:** Ultra Street Fighter IV, the Steam (Windows) build, running **natively on Android arm64**: the game's x86
 code recompiled ahead of time to arm64, no CPU emulation and no runtime translation (no FEX, box64, Wine or Proton in
 the result). Adreno first, but every Vulkan 1.1 phone GPU is a target (Mali, PowerVR, Xclipse): no feature that only
@@ -10,7 +13,7 @@ some drivers have is required.
 ```
  SSFIV.exe (x86-32, read in place)          our code
  ─────────────────────────────────          ─────────────────────────────────────────────────
- .text  ──(lifter, ahead of time)──▶  C / LLVM IR per function ──▶ clang ──▶ libusfiv.so (arm64)
+ .text  ──(lifter, ahead of time)──▶  C per function ──▶ clang ──▶ x86-64 (PC) and arm64 (Android)
  .rdata/.data ──(mapped at runtime)──▶  guest memory at 0x00400000..  (32-bit pointers stay valid)
  imports (425 Windows functions) ────▶  runtime: our own KERNEL32 / USER32 / WS2_32 / ... answers
  d3d9 / d3dx9 ───────────────────────▶  D3D9 layer on Vulkan 1.1 (SM3 shaders -> SPIR-V ahead of time)
