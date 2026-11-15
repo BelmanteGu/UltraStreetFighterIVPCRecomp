@@ -14,6 +14,7 @@
 #include <time.h>
 
 #include "vk_int.h"
+#include "../movie.h"
 
 extern SDL_Window *g_window;
 Vk vk;
@@ -288,7 +289,7 @@ int r_init(uint32_t w, uint32_t h) {
     }
     vk_res_init();
     vk_draw_init();
-    SDL_ShowWindow(g_window);
+    if (!g_headless) SDL_ShowWindow(g_window);
     ready = 1;
     begin_frame();
     return 0;
@@ -377,15 +378,85 @@ static void shot_write(uint32_t frame) {
     shot_pending = 0;
 }
 
+/* While a movie plays (movie.c), its newest picture replaces the back buffer: black, then the picture scaled to fit
+ * with its aspect kept. The picture goes through a texture whose memory is host-side guest memory. */
+static void movie_overlay(void) {
+    static D3DObj *tex;
+    static unsigned seq;
+    static int mw, mh;
+    if (!movie_active() || !g_backbuffer_img.img) { seq = 0; mw = 0; return; }
+    if (!tex) { uint32_t g = d3d_create_texture(OBJ_TEXTURE, 1920, 1088, 1, 0, 21, 1); tex = d3d_obj(g); }
+    int w, h;
+    if (movie_frame(HOST(tex->mem[0][0]), 1920, 1088, &w, &h, &seq)) {
+        /* rows were written w wide: the texture is 1920 wide, so spread them out to its pitch (last row first) */
+        uint8_t *m = HOST(tex->mem[0][0]);
+        for (int y = h - 1; y > 0; y--) memmove(m + (size_t)y * 1920 * 4, m + (size_t)y * w * 4, (size_t)w * 4);
+        tex->version++;
+        mw = w; mh = h;
+    }
+    if (!mw) return;
+    GpuImage *g = vk_texture(tex);
+    vk_end_pass();
+    VkClearColorValue black = {{0, 0, 0, 1}};
+    VkImageSubresourceRange rr = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+    vkCmdClearColorImage(vk.cmd, g_backbuffer_img.img, VK_IMAGE_LAYOUT_GENERAL, &black, 1, &rr);
+    vk_barrier();
+    int bw = (int)g_backbuffer_img.w, bh = (int)g_backbuffer_img.h;
+    int dw = bw, dh = (int)((int64_t)bw * mh / mw);
+    if (dh > bh) { dh = bh; dw = (int)((int64_t)bh * mw / mh); }
+    VkImageBlit bl = {0};
+    bl.srcSubresource = (VkImageSubresourceLayers){VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+    bl.srcOffsets[1] = (VkOffset3D){mw, mh, 1};
+    bl.dstSubresource = bl.srcSubresource;
+    bl.dstOffsets[0] = (VkOffset3D){(bw - dw) / 2, (bh - dh) / 2, 0};
+    bl.dstOffsets[1] = (VkOffset3D){(bw - dw) / 2 + dw, (bh - dh) / 2 + dh, 1};
+    vkCmdBlitImage(vk.cmd, g->img, VK_IMAGE_LAYOUT_GENERAL, g_backbuffer_img.img, VK_IMAGE_LAYOUT_GENERAL, 1, &bl, VK_FILTER_LINEAR);
+    vk_barrier();
+}
+
 static double now_ms(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return ts.tv_sec * 1000.0 + ts.tv_nsec / 1e6;
 }
 
+void vk_aspect_frame_end(void);
+static void fps_log(void) {
+    vk_aspect_frame_end();
+    static double t0;
+    static uint32_t f0, d0;
+    double t = now_ms();
+    if (!t0) t0 = t;
+    if (t - t0 >= 2000.0) {
+        fprintf(stderr, "usf: %.1f fps, %u draws/frame, ring %u KB\n", (g_dev.frames - f0) * 1000.0 / (t - t0),
+                (g_dev.draws - d0) / (g_dev.frames - f0 ? g_dev.frames - f0 : 1), vk.ring_used >> 10);
+        t0 = t; f0 = g_dev.frames; d0 = g_dev.draws;
+    }
+}
+
+/* USF_HEADLESS: the frame is drawn and can be captured, but nothing goes to the screen */
+static void present_headless(void) {
+    uint32_t f = vk.frame % FRAMES;
+    movie_overlay();
+    if (want_shot(g_dev.frames)) shot_record();
+    vkEndCommandBuffer(vk.cmd);
+    vkResetFences(vk.dev, 1, &fences[f]);
+    VkSubmitInfo si = {VK_STRUCTURE_TYPE_SUBMIT_INFO};
+    si.commandBufferCount = 1; si.pCommandBuffers = &vk.cmd;
+    VKC(vkQueueSubmit(vk.queue, 1, &si, fences[f]));
+    if (shot_pending) shot_write(g_dev.frames);
+}
+
 void r_present(void) {
     if (!ready) return;
     vk_end_pass();
+    if (g_headless) {
+        present_headless();
+        fps_log();
+        vk.frame++;
+        begin_frame();
+        return;
+    }
     uint32_t f = vk.frame % FRAMES, idx;
     VkResult r = vkAcquireNextImageKHR(vk.dev, swap, UINT64_MAX, sem_acq[f], VK_NULL_HANDLE, &idx);
     if (r == VK_ERROR_OUT_OF_DATE_KHR) {
@@ -395,6 +466,7 @@ void r_present(void) {
         begin_frame();
         return;
     }
+    movie_overlay();
     if (want_shot(g_dev.frames)) shot_record();
     VkImageMemoryBarrier b = {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
     b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
@@ -432,15 +504,7 @@ void r_present(void) {
     r = vkQueuePresentKHR(vk.queue, &pi);
     if (shot_pending) shot_write(g_dev.frames);
     if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_SUBOPTIMAL_KHR) { vkDeviceWaitIdle(vk.dev); make_swapchain(); }
-    static double t0;
-    static uint32_t f0, d0;
-    double t = now_ms();
-    if (!t0) t0 = t;
-    if (t - t0 >= 2000.0) {
-        fprintf(stderr, "usf: %.1f fps, %u draws/frame, ring %u KB\n", (g_dev.frames - f0) * 1000.0 / (t - t0),
-                (g_dev.draws - d0) / (g_dev.frames - f0 ? g_dev.frames - f0 : 1), vk.ring_used >> 10);
-        t0 = t; f0 = g_dev.frames; d0 = g_dev.draws;
-    }
+    fps_log();
     vk.frame++;
     begin_frame();
 }

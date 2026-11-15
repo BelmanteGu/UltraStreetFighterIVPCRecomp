@@ -41,6 +41,7 @@ int usf_thunk_call(CPU *c, uint32_t target);                  /* 1 if target was
 /* Guest strings */
 size_t wlen(uint32_t p);
 void w2utf8(uint32_t p, char *out, size_t n);                 /* UTF-16 guest string -> UTF-8 host */
+void host_path(const char *win, char *out, size_t n);           /* Windows path -> host path (hle_k32_file.c) */
 void utf8_to_w(const char *s, uint32_t dst, size_t nchars);   /* UTF-8 host -> UTF-16 guest (NUL-terminated) */
 
 /* Guest memory allocation (heap.c) */
@@ -57,9 +58,10 @@ void heap_init(void);
 extern uint32_t g_last_error_tls;                             /* not used: last error lives in the TEB */
 uint32_t teb_of(CPU *c);
 void set_last_error(CPU *c, uint32_t e);
+extern int g_headless;                                        /* USF_HEADLESS: hidden window, silent (tests) */
 extern char g_data_dir[1024];                                 /* our data: saves, settings, copies (USF_DATA) */
 extern char g_game_dir[1024];                                 /* the Steam folder, host path */
-extern int g_log;                                             /* USF_LOG=1: log every import call */
+extern int usf_log_on;                                             /* USF_LOG=1: log every import call */
 void usf_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 void hle_fatal(const char *fmt, ...) __attribute__((noreturn, format(printf, 1, 2)));
 

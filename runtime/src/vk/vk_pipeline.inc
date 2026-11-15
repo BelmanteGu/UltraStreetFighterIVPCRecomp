@@ -203,6 +203,7 @@ static uint32_t constants(int ps) {
         float vw = g_dev.vp[2] ? (float)g_dev.vp[2] : (float)cur.w, vh = g_dev.vp[3] ? (float)g_dev.vp[3] : (float)cur.h;
         misc[0] = 1.0f / vw;                                   /* D3D9 pixel centres are at integers: +0.5 px right */
         misc[1] = -1.0f / vh;                                  /* and +0.5 px down (NDC y points up) */
+        misc[2] = as_x; misc[3] = as_y;                        /* ultrawide: clip-space scale about the centre */
     }
     return off;
 }
@@ -255,8 +256,8 @@ void r_draw(int indexed, uint32_t prim, uint32_t base_vertex, uint32_t min_index
         if (vs->info.sampler_type[s]) { bind_sampler(&wr[nw], &ii[nw], set, 18 + s, 12 + s, vs->info.sampler_type[s]); nw++; }
     uint32_t nverts = vcount(prim, count);
     if (getenv("USF_DRAWLOG") && g_dev.frames == (uint32_t)atoi(getenv("USF_DRAWLOG")))
-        fprintf(stderr, "draw rt %08x(%ux%u) ds %08x vs %u ps %u prim %u n %u idx %d blend %u %u/%u z %u/%u cull %u cw %x vp %u,%u %ux%u tex0 %08x fmt %u %ux%u usage %x\n",
-                g_dev.rt[0], cur.w, cur.h, g_dev.ds, R32(g_dev.vs + 8), R32(g_dev.ps + 8), prim, count, indexed, g_dev.rs[27],
+        fprintf(stderr, "draw rt %08x(%ux%u) ds %08x vs %08x ps %08x prim %u n %u idx %d blend %u %u/%u z %u/%u cull %u cw %x vp %u,%u %ux%u tex0 %08x fmt %u %ux%u usage %x\n",
+                g_dev.rt[0], cur.w, cur.h, g_dev.ds, d3d_shader_hash(g_dev.vs), d3d_shader_hash(g_dev.ps), prim, count, indexed, g_dev.rs[27],
                 g_dev.rs[19], g_dev.rs[20], g_dev.rs[7], g_dev.rs[14], g_dev.rs[22], g_dev.rs[168], g_dev.vp[0], g_dev.vp[1],
                 g_dev.vp[2], g_dev.vp[3], g_dev.tex[0], d3d_obj(g_dev.tex[0]) ? d3d_obj(g_dev.tex[0])->format : 0,
                 d3d_obj(g_dev.tex[0]) ? d3d_obj(g_dev.tex[0])->width : 0, d3d_obj(g_dev.tex[0]) ? d3d_obj(g_dev.tex[0])->height : 0,
@@ -311,6 +312,21 @@ void r_draw(int indexed, uint32_t prim, uint32_t base_vertex, uint32_t min_index
     VkPipeline p = pipeline(vs, ps, decl, prim, strides);
     vkCmdBindPipeline(vk.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, p);
     for (uint32_t s = 0; s < 17; s++) if (s == 16 || strides[s]) vkCmdBindVertexBuffers(vk.cmd, s, 1, &bufs[s], &offs[s]);
+    {   /* the positions, for the ultrawide cover test (vk_draw.c aspect_scale) */
+        av.n = 0;
+        for (uint32_t e = 0; e < decl->code_size / 8; e++) {
+            uint32_t el = decl->code + 8 * e, st = R16(el);
+            if (st >= 16 || R8(el + 6) != 0 || R8(el + 7) != 0 || R8(el + 4) > 3) continue;   /* POSITION0, FLOAT1..4 */
+            uint32_t stride = up_data ? up_stride : g_dev.stream_stride[st];
+            D3DObj *vb = up_data ? NULL : d3d_obj(g_dev.stream[st]);
+            if (!up_data && !vb) break;
+            av.base = (up_data ? up_data + (indexed ? min_index : 0) * stride : vb->mem[0][0] + g_dev.stream_off[st] + first * stride)
+                      + R16(el + 2);
+            av.stride = stride; av.n = nv; av.comps = R8(el + 4) + 1;
+            break;
+        }
+        aspect_compute();
+    }
     uint32_t dyn[2] = {constants(0), constants(1)};
     VkDescriptorBufferInfo bi[2] = {{vk.ring, 0, 256 * 16 + 288}, {vk.ring, 0, 224 * 16 + 288}};
     for (int k = 0; k < 2; k++) {

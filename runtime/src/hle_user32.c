@@ -85,7 +85,7 @@ uint32_t u32_CreateWindowExW(CPU *c, uint32_t a) {
 uint32_t u32_ShowWindow(CPU *c, uint32_t a) {
     (void)c;
     if (g_window && ARG(1)) {
-        SDL_ShowWindow(g_window);
+        if (!g_headless) SDL_ShowWindow(g_window);
         post(HWND_MAIN, 0x001Cu, 1u, 0u);                     /* WM_ACTIVATEAPP */
         post(HWND_MAIN, 0x0006u, 1u, 0u);                     /* WM_ACTIVATE */
         post(HWND_MAIN, 0x0007u, 0u, 0u);                     /* WM_SETFOCUS: the game reads input only with focus */

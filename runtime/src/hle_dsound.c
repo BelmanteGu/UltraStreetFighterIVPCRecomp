@@ -11,6 +11,7 @@
 #include <pthread.h>
 #include <string.h>
 
+#include "audio_dump.h"
 #include "hle.h"
 
 #define MAXBUF 256
@@ -87,6 +88,7 @@ static void SDLCALL mix(void *user, SDL_AudioStream *s, int additional, int tota
     }
     pthread_mutex_unlock(&mix_lock);
     for (int f = 0; f < 2 * frames; f++) out[f] = out[f] > 1.0f ? 1.0f : out[f] < -1.0f ? -1.0f : out[f];
+    audio_dump(AUDIO_DSOUND, out, frames);
     SDL_PutAudioStreamData(s, out, frames * 8);
 }
 

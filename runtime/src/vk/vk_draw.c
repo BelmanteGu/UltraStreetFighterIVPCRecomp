@@ -172,16 +172,80 @@ static int ensure_pass(void) {
     return 1;
 }
 
+/* ---- ultrawide: the 2D at its proportions (see d3d9_device.c apply_aspect for the 3D) ----
+ * With a wide aspect A, per draw on a screen-sized target (the back buffer, or the 16:9 scene target that the game
+ * stretches onto it):
+ *  - Scaleform (its five vertex shaders) lays the 1280x720 movie out "no border": scaled to the width and cut at the
+ *    top and bottom. It is rescaled to fill the screen stretched (menus, USF_ASPECT_2D=stretch, the default) or to
+ *    keep its proportions in the middle (over a 3D scene, and with USF_ASPECT_2D=fit).
+ *  - In a frame with a 3D scene (>= 16 depth-tested draws in the previous frame), the game's own 2D drawn with an
+ *    ordinary texture (HUD, K.O. lettering, subtitles) is narrowed by (16/9)/A about the centre: the HUD keeps its
+ *    proportions. Full-screen passes read render targets and are left alone, as are untextured fades. */
+extern float g_aspect;
+static uint32_t depth_draws, depth_draws_prev;
+void vk_aspect_frame_end(void);
+void vk_aspect_frame_end(void) { depth_draws_prev = depth_draws; depth_draws = 0; }
+static struct { uint32_t base, stride, n, comps; } av;          /* the draw's positions (set by r_draw) */
+/* a draw from edge to edge of the target (a cover: vignette, flash, background): its positions through c0 and c3 */
+static int is_cover(void) {
+    if (!av.n || av.n > 64 || !av.stride) return 0;
+    float mn = 1e9f, mx = -1e9f;
+    const float *c0 = g_dev.vsc[0], *c3 = g_dev.vsc[3];
+    for (uint32_t i = 0; i < av.n; i++) {
+        float p[4] = {0, 0, 0, 1};
+        for (uint32_t k = 0; k < av.comps; k++) { uint32_t u = R32(av.base + i * av.stride + 4 * k); memcpy(&p[k], &u, 4); }
+        if (av.comps < 4) p[3] = 1;
+        float x = p[0] * c0[0] + p[1] * c0[1] + p[2] * c0[2] + p[3] * c0[3];
+        float w = p[0] * c3[0] + p[1] * c3[1] + p[2] * c3[2] + p[3] * c3[3];
+        if (w == 0) return 0;
+        x /= w;
+        if (x < mn) mn = x;
+        if (x > mx) mx = x;
+    }
+    return mn <= -0.97f && mx >= 0.97f;
+}
+static int is_scaleform(uint32_t h) {
+    return h == 0x8359ee0du || h == 0xa5813c47u || h == 0xeeb6de99u || h == 0xa7b69242u || h == 0x1aa52b0du;
+}
+static void aspect_scale(float *sx, float *sy) {
+    *sx = *sy = 1.0f;
+    if (g_dev.rs[7] && g_dev.ds) depth_draws++;
+    if (g_aspect < 16.0f / 9.0f + 0.002f || cur.h != g_dev.bb_h || cur.w * 9 < cur.h * 16 * 98 / 100) return;
+    if (g_dev.rs[7] && g_dev.ds) return;                                         /* 3D */
+    int scene = depth_draws_prev >= 16 || depth_draws >= 16;
+    if (is_scaleform(d3d_shader_hash(g_dev.vs))) {
+        if (cur.w != g_dev.bb_w) return;
+        float fx = (float)cur.w / 1280.0f, fy = (float)cur.h / 720.0f, nb = fx > fy ? fx : fy;
+        const char *m = getenv("USF_ASPECT_2D");
+        if (scene || (m && !strcmp(m, "fit"))) { float f = (fx < fy ? fx : fy) / nb; *sx = *sy = f; }
+        else { *sx = fx / nb; *sy = fy / nb; }
+        return;
+    }
+    D3DObj *t = d3d_obj(g_dev.tex[0]);
+    if (scene && t && !(t->usage & 3u) && !is_cover()) *sx = (16.0f / 9.0f) / g_aspect;
+}
+
+static float as_x = 1.0f, as_y = 1.0f;                     /* this draw's clip-space scale (vertex shader misc.zw) */
+static void aspect_compute(void) { aspect_scale(&as_x, &as_y); }
+
 static void set_viewport_scissor(void) {
     float vx = (float)g_dev.vp[0], vy = (float)g_dev.vp[1], vw = (float)g_dev.vp[2], vh = (float)g_dev.vp[3], zn, zf;
     memcpy(&zn, &g_dev.vp[4], 4);
     memcpy(&zf, &g_dev.vp[5], 4);
     if (vw <= 0 || vh <= 0) { vw = (float)cur.w; vh = (float)cur.h; vx = vy = 0; }
+    float asx = as_x, asy = as_y;                                /* the clip scale is in the shader; scissor here */
     VkViewport vp = {vx, vy + vh, vw, -vh, zn, zf};
     vkCmdSetViewport(vk.cmd, 0, 1, &vp);
     VkRect2D sc = {{(int)vx, (int)vy}, {(uint32_t)vw, (uint32_t)vh}};
+    if (sc.offset.x < 0) { sc.extent.width = (uint32_t)((int)sc.extent.width + sc.offset.x); sc.offset.x = 0; }
+    if (sc.offset.y < 0) { sc.extent.height = (uint32_t)((int)sc.extent.height + sc.offset.y); sc.offset.y = 0; }
     if (g_dev.rs[174]) {                                         /* SCISSORTESTENABLE */
         int32_t l = (int32_t)g_dev.scissor[0], t = (int32_t)g_dev.scissor[1], r = (int32_t)g_dev.scissor[2], b = (int32_t)g_dev.scissor[3];
+        if (asx != 1.0f || asy != 1.0f) {
+            float cx = cur.w * 0.5f, cy = cur.h * 0.5f;
+            l = (int32_t)(cx + (l - cx) * asx); r = (int32_t)(cx + (r - cx) * asx);
+            t = (int32_t)(cy + (t - cy) * asy); b = (int32_t)(cy + (b - cy) * asy);
+        }
         if (l > sc.offset.x) sc.offset.x = l;
         if (t > sc.offset.y) sc.offset.y = t;
         int32_t rr = (int32_t)(vx + vw) < r ? (int32_t)(vx + vw) : r, bb = (int32_t)(vy + vh) < b ? (int32_t)(vy + vh) : b;

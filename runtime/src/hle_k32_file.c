@@ -464,8 +464,9 @@ uint32_t k32_WritePrivateProfileStringA(CPU *c, uint32_t a) {
         t[strcspn(t, "\r\n")] = 0;
         if (t[0] == '[') {
             if (in_sect && !done && wk && wv) { o += (size_t)snprintf(out + o, sizeof out - o, "%s=%s\r\n", wk, wv); done = 1; }
-            char *e = strchr(t, ']'); if (e) *e = 0;
             snprintf(sect, sizeof sect, "%s", t + 1);
+            char *e = strchr(sect, ']'); if (e) *e = 0;
+            if (!e) { size_t l = strlen(t); if (l + 1 < sizeof t) { t[l] = ']'; t[l + 1] = 0; } }   /* files written before the fix */
             in_sect = !strcasecmp(sect, ws);
             seen_sect |= in_sect;
             if (in_sect && !wk) continue;

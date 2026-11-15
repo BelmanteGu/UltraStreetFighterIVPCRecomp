@@ -37,7 +37,8 @@ typedef struct D3DObj {
 D3DObj *d3d_obj(uint32_t guest);                    /* NULL if the guest pointer is not one of ours */
 uint32_t d3d_new(int kind, D3DObj **out);           /* a new object with the vtable of its kind */
 uint32_t d3d_format_bpp(uint32_t fmt);              /* bits per pixel; block formats: per 4x4 block / 16 */
-int d3d_format_block(uint32_t fmt);                 /* 1 for DXT1..5 */
+int d3d_format_block(uint32_t fmt);
+uint32_t d3d_shader_hash(uint32_t guest);            /* FNV-1a of a shader's bytecode */                 /* 1 for DXT1..5 */
 uint32_t d3d_pitch(uint32_t fmt, uint32_t w);
 uint32_t d3d_level_size(uint32_t fmt, uint32_t w, uint32_t h);
 uint32_t d3d_new_surface(uint32_t fmt, uint32_t w, uint32_t h, uint32_t usage, uint32_t parent, uint32_t face,

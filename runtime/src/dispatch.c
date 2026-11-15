@@ -25,7 +25,7 @@ typedef struct {
 static Thunk thunks[THUNK_SIZE / 16];
 static uint32_t nthunks;
 static pthread_mutex_t thunk_lock = PTHREAD_MUTEX_INITIALIZER;
-int g_log;
+int usf_log_on;
 
 uint32_t usf_thunk_fn(const char *label, HleFn fn, int nargs, int conv) {
     pthread_mutex_lock(&thunk_lock);
@@ -61,7 +61,7 @@ int usf_thunk_call(CPU *c, uint32_t target) {
     Thunk *t = &thunks[(target - THUNK_BASE) / 16u];
     uint32_t a = c->esp + 4u;
     t->calls++;
-    if (g_log)
+    if (usf_log_on)
         fprintf(stderr, "[%08x] %s(%08x, %08x, %08x, %08x)\n", R32(c->esp), t->label, R32(a), R32(a + 4), R32(a + 8),
                 R32(a + 12));
     uint32_t r = 0;

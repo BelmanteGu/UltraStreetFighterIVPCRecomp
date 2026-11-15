@@ -21,7 +21,8 @@
 
 uint8_t *usf_mem;
 char g_game_dir[1024];
-char g_data_dir[1024];                                        /* USF_DATA, or ~/.local/share/usfiv-pc */
+char g_data_dir[1024];
+int g_headless;                                               /* USF_HEADLESS=1: no window shown, no sound */                                        /* USF_DATA, or ~/.local/share/usfiv-pc */
 static uint32_t g_peb, g_cmdline_a, g_cmdline_w;
 static pthread_mutex_t tls_lock = PTHREAD_MUTEX_INITIALIZER;
 static uint8_t tls_used[64];
@@ -35,7 +36,7 @@ uint32_t guest_call(CPU *c, uint32_t addr, int conv, int n, ...);
 void callsites_init(void);
 
 void usf_log(const char *fmt, ...) {
-    if (!g_log) return;
+    if (!usf_log_on) return;
     va_list ap;
     va_start(ap, fmt);
     vfprintf(stderr, fmt, ap);
@@ -82,6 +83,14 @@ static void cpu_on_new_stack(CPU *c, uint32_t size) {
     if (!lo) hle_fatal("no guest memory for a %u-byte stack", size);
     c->fs_base = new_teb(lo, lo + size);
     c->esp = lo + size - 64u;
+}
+
+/* a CPU with its own guest stack and TEB, for host threads that call game code (the XAudio2 engine thread) */
+CPU *cpu_guest_thread_context(uint32_t stack);
+CPU *cpu_guest_thread_context(uint32_t stack) {
+    CPU *c = cpu_alloc();
+    cpu_on_new_stack(c, stack);
+    return c;
 }
 
 /* ---- threads ---- */
@@ -331,6 +340,8 @@ static void build_peb(void) {
 }
 
 int main(int argc, char **argv) {
+    g_headless = getenv("USF_HEADLESS") != NULL;
+    if (g_headless) setenv("SDL_AUDIO_DRIVER", "dummy", 1);   /* sound is mixed (and can be dumped) but not played */
     const char *data = getenv("USF_DATA");
     if (data) snprintf(g_data_dir, sizeof g_data_dir, "%s", data);
     else snprintf(g_data_dir, sizeof g_data_dir, "%s/.local/share/usfiv-pc", getenv("HOME"));
@@ -341,7 +352,7 @@ int main(int argc, char **argv) {
     if (!g_game_dir[0])
         snprintf(g_game_dir, sizeof g_game_dir, "%s/.local/share/Steam/steamapps/common/Super Street Fighter IV - Arcade Edition",
                  getenv("HOME"));
-    g_log = getenv("USF_LOG") != NULL;
+    usf_log_on = getenv("USF_LOG") != NULL;
     usf_mem = mmap(NULL, 1ull << 32, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
     if (usf_mem == MAP_FAILED) { perror("usf: reserve 4 GiB"); return 1; }
     mprotect(usf_mem, 0x10000, PROT_NONE);  /* null pointer accesses fault */

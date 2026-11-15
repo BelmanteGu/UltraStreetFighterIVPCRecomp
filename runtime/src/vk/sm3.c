@@ -491,7 +491,7 @@ int sm3_translate(const uint32_t *tokens, uint32_t ntokens, Sm3Shader *out) {
             sp(&g, "  gl_Position = oPos; out_oD0 = oD0; out_oD1 = oD1; out_oFog = oFog;\n");
             for (int n = 0; n < 8; n++) sp(&g, "  out_oT%d = oT%d;\n", n, n);
         }
-        sp(&g, "  gl_PointSize = 1.0;\n  gl_Position.xy += K.misc.xy * gl_Position.w;\n");
+        sp(&g, "  gl_PointSize = 1.0;\n  gl_Position.xy *= K.misc.zw;\n  gl_Position.xy += K.misc.xy * gl_Position.w;\n");
     }
     sp(&g, "}\n");
     sp(&g, "%s", x.body.s);

@@ -3,6 +3,23 @@
 Dated entries, newest first. Each entry says what was done, what was verified (and where) and links its study and
 screenshots.
 
+## 2026-11-15: M11, movies, ultrawide, hidden test runs
+
+- **Movies**: the WMV movies (NVIDIA logo, the anime opening ending on the ULTRA logo, arcade prologues) play with
+  FFmpeg (`runtime/src/movie.c`): picture shown over the back buffer at its proportions, sound from the file (WMA Pro
+  5.1 down-mixed). DirectShow answers the real duration and position (the game read the duration before Run and
+  stopped the movie at once). Screenshots: `media/m11-movie-nvidia.jpg`, `media/m11-movie-opening.jpg`,
+  `media/m11-movie-logo.jpg`.
+- **Audio**: the game's sound is XAudio2 2.7 (CRI), not DirectSound: it had no sound before. `hle_xaudio2.c` (engine
+  thread with its own guest CPU, voices, buffers, callbacks) works but the game exits during the opening with it on,
+  so it is off by default (`USF_XAUDIO2=1`) until that is found. `USF_AUDIO_DUMP` + `tools/audio_report.py` check the
+  sound without ears (movie sound: present in 145 of 149 s, balanced).
+- **Ultrawide (Hor+)**: study [ultrawide-1511](studies/ultrawide-1511.md): two aspect values in memory for the 3D,
+  a clip-space scale for Scaleform and the HUD; 21:9 verified (menus whole, fights Hor+ with the HUD at its
+  proportions, 60 fps). Screenshot: `media/m11-219-before-after.jpg`.
+- **Hidden test runs**: `USF_HEADLESS=1` (no window shown, no sound; used by the test scripts).
+- Fixes: `.ini` section headers kept their `]`; a `g_log` symbol clashed with glib's (pulled in by FFmpeg).
+
 ## 2026-11-15: M10, text and the character-select portrait
 
 - Intro lines, the "PRESS START" and arcade texts came out as fragments of letters, and the painted portrait on the

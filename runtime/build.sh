@@ -5,7 +5,7 @@
 set -e
 rm -rf private/build/obj   # no objects of removed sources
 mkdir -p private/build/obj
-CFLAGS="-O2 -g -Wall -Wno-unused-parameter -ffp-contract=off -fwrapv -fno-strict-aliasing -Iruntime/include -Iruntime/src -Iprivate/include $(pkg-config --cflags sdl3)"
+CFLAGS="-O2 -g -Wall -Wno-unused-parameter -ffp-contract=off -fwrapv -fno-strict-aliasing -Iruntime/include -Iruntime/src -Iprivate/include $(pkg-config --cflags sdl3 libavformat)"
 # Vulkan headers: private/include/vulkan -> the NDK's copy (same headers for the PC and Android builds)
 [ -e private/include/vulkan ] || { mkdir -p private/include; ln -sfn "$HOME/Android/Sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include/vulkan" private/include/vulkan; ln -sfn "$HOME/Android/Sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include/vk_video" private/include/vk_video; }
 for f in runtime/src/*.c runtime/src/d3d9/*.c runtime/src/vk/*.c; do
@@ -18,5 +18,5 @@ if [ -d private/obj_cryptopp/x64 ]; then                     # the lifted crypto
   clang -O2 -ffp-contract=off -fwrapv -fno-strict-aliasing -Iruntime/include -Iprivate/lifted_cryptopp -c private/lifted_cryptopp/lifted_table.c -o private/build/obj/lifted_table_cryptopp.o
   EXTRA="private/obj_cryptopp/x64/lifted_[0-9]*.o"
 fi
-clang -o private/build/usfiv private/build/obj/*.o private/obj/x64/lifted_[0-9]*.o $EXTRA -lm -lpthread -lvulkan -lshaderc_shared $(pkg-config --libs sdl3)
+clang -o private/build/usfiv private/build/obj/*.o private/obj/x64/lifted_[0-9]*.o $EXTRA -lm -lpthread -lvulkan -lshaderc_shared $(pkg-config --libs sdl3 libavformat libavcodec libswscale libswresample libavutil)
 echo "built private/build/usfiv"

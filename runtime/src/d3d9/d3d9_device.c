@@ -37,8 +37,9 @@ static uint32_t GetAdapterIdentifier(CPU *c, uint32_t a) {
     return 0;
 }
 static const uint32_t modes[][2] = {{640, 480}, {800, 600}, {1024, 768}, {1280, 720}, {1280, 1024}, {1366, 768},
-                                    {1600, 900}, {1920, 1080}};
-#define NMODES 8
+                                    {1600, 900}, {1920, 1080}, {2560, 1440}, {3840, 2160},
+                                    {1920, 800}, {2560, 1080}, {3440, 1440}, {3840, 1600}, {5120, 1440}};   /* 21:9, 32:9 */
+#define NMODES 15
 static uint32_t GetAdapterModeCount(CPU *c, uint32_t a) { (void)c; (void)a; return NMODES; }
 static uint32_t EnumAdapterModes(CPU *c, uint32_t a) {
     (void)c;
@@ -99,6 +100,27 @@ static uint32_t make_backbuffer(uint32_t pp) {
     return w | h << 16;
 }
 
+/* Ultrawide (Hor+), as in the Xbox 360 port (docs/studies/ultrawide-1511.md): the game's "screen aspect" 16/9
+ * (.rdata 0x967220: the viewport code's value, the cameras' default) and the 16/9 in the fight cameras' FOV formula
+ * fov = 2 atan(tan(h) * (16/9) / aspect) (.rdata 0x954A34) both become the wide aspect A in guest memory: the vertical
+ * field of view stays what it is at 16:9 and the view gets wider. USF_ASPECT: auto (the back buffer's shape when wider
+ * than 16:9; the default), 16:9 (the game as it was), 21:9, 32:9, or a number. Nothing in the game's files changes. */
+float g_aspect = 16.0f / 9.0f;
+static void apply_aspect(uint32_t w, uint32_t h) {
+    const char *e = getenv("USF_ASPECT");
+    float a = h ? (float)w / (float)h : 16.0f / 9.0f;
+    if (e && strcmp(e, "auto")) {
+        float x = 0, y = 0;
+        if (sscanf(e, "%f:%f", &x, &y) == 2 && y > 0) a = x / y; else if (sscanf(e, "%f", &x) == 1 && x > 0) a = x;
+    }
+    if (a < 16.0f / 9.0f + 0.002f) return;                      /* 16:9 or narrower: the game as it was */
+    if (a > 32.0f / 9.0f) a = 32.0f / 9.0f;
+    g_aspect = a;
+    if (R32(0x967220) == 0x3FE38E39u) memcpy(HOST(0x967220), &a, 4);
+    if (R32(0x954A34) == 0x3FE38E39u) memcpy(HOST(0x954A34), &a, 4);
+    fprintf(stderr, "usf: ultrawide: aspect %.4f (Hor+)\n", a);
+}
+
 static uint32_t CreateDevice(CPU *c, uint32_t a) {
     uint32_t flags = ARG(4), pp = ARG(5);
     if (!(flags & 2u)) {                                       /* no D3DCREATE_FPU_PRESERVE: single precision, as on Windows */
@@ -113,6 +135,7 @@ static uint32_t CreateDevice(CPU *c, uint32_t a) {
     g_dev.rs[168] = 0xF;                                       /* COLORWRITEENABLE */
     fprintf(stderr, "usf: Direct3D 9 device %ux%u format %u windowed %u flags %08x\n", g_dev.bb_w, g_dev.bb_h,
             g_dev.bb_fmt, R32(pp + 32), flags);
+    apply_aspect(g_dev.bb_w, g_dev.bb_h);
     r_init(g_dev.bb_w, g_dev.bb_h);
     W32(ARG(6), g_device_guest);
     return 0;

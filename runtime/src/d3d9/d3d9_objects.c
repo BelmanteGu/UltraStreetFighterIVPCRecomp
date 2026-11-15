@@ -290,3 +290,14 @@ uint32_t d3d_new_surface(uint32_t fmt, uint32_t w, uint32_t h, uint32_t usage, u
     o->mem[0][0] = mem ? mem : gcalloc(o->size[0]);
     return g;
 }
+
+/* A stable name for a shader: FNV-1a of its bytecode (object numbers change from run to run). Cached in the object. */
+uint32_t d3d_shader_hash(uint32_t guest) {
+    D3DObj *o = d3d_obj(guest);
+    if (!o || !o->code) return 0;
+    if (o->query_type) return o->query_type;                 /* (shaders do not use query_type: the cache) */
+    uint32_t h = 2166136261u;
+    for (uint32_t i = 0; i < o->code_size; i++) { h ^= R8(o->code + i); h *= 16777619u; }
+    o->query_type = h ? h : 1;
+    return o->query_type;
+}

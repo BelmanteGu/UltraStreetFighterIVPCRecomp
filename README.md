@@ -10,7 +10,9 @@ PowerVR and Xclipse too). No CPU emulation and no runtime translation in the res
 > **your own copy** of the game on Steam (the install is read in place; nothing is copied into this repository).
 
 > [!NOTE]
-> **Status (2026-11-15): M10, text and portraits.** Intro lines, menu texts and the character-select portrait
+> **Status (2026-11-15): M11, movies and ultrawide.** The opening movies play (FFmpeg) and 21:9 / 32:9 screens get a
+> wider view in the fights with the HUD at its proportions ([ultrawide-1511](docs/studies/ultrawide-1511.md)).
+> Before that, **M10, text and portraits.** Intro lines, menu texts and the character-select portrait
 > are drawn right (a shader-translator fault); all 28 stages clean; the save is written and loaded. Before that, **M9, every stage.** All 28 stages play natively at 60 fps in CPU vs CPU, all clean
 > ([STAGES.md](docs/STAGES.md)). Before that, **M8, a full match.** A whole Arcade match runs natively on Linux at 60 fps: character
 > select, loading, the fight, K.O., result and Game Over ([match-1511](docs/studies/match-1511.md)).
@@ -25,7 +27,7 @@ PowerVR and Xclipse too). No CPU emulation and no runtime translation in the res
 > A first function list has 44,793 functions covering 99.88% of `.text` with no undecodable path
 > ([functions-1411](docs/studies/functions-1411.md)).
 
-![Juri vs Ibuki, native](docs/media/m8-fight-05300.jpg)
+![21:9 Hor+, native](docs/media/m11-219-fight.jpg)
 
 ## Why the PC build
 
@@ -48,6 +50,7 @@ Xbox 360 port; what is new here is the x86-32 recompiler and the Windows runtime
 
 | Study | Question | Answer in one line |
 |---|---|---|
+| [ultrawide-1511](docs/studies/ultrawide-1511.md) | Can it fill a 21:9 screen without stretching? | yes: Hor+ fights, HUD at its proportions, whole menus |
 | [match-1511](docs/studies/match-1511.md) | Does a whole match run natively? | yes: Arcade from title to Game Over at 60 fps, no stop in 260 s |
 | [analysis-1411](docs/studies/analysis-1411.md) | What is in the Steam build and what does it need? | x86-32, fixed base, no wrapper, 425 imports, ~2 M instructions, mostly SSE math |
 | [renderer-1511](docs/studies/renderer-1511.md) | Can D3D9 be drawn natively on Vulkan 1.1? | yes: attract demo at 60 fps with the game's own shaders |
@@ -82,7 +85,7 @@ Setup: `python3 -m venv .venv && .venv/bin/pip install pefile capstone pillow`; 
 
 ## Building and running (PC, Linux)
 
-Needs clang, SDL3, the Vulkan loader, libshaderc, Python 3 with `pefile capstone pillow`, and the game installed
+Needs clang, SDL3, the Vulkan loader, libshaderc, FFmpeg (libavformat/libavcodec/libswscale/libswresample), Python 3 with `pefile capstone pillow`, and the game installed
 through Steam. Everything derived from the game is generated locally into `private/`.
 
 ```sh
@@ -111,6 +114,11 @@ through SDL3.
 | `USF_SHADER_DUMP=dir` | write the game's shaders (`tools/sm3_test.c` translates them) |
 | `USF_GPU=name` | prefer the Vulkan device whose name contains this |
 | `USF_NOVSYNC=1` | present without waiting for vblank (the game still paces itself at 60; use it for unattended runs) |
+| `USF_ASPECT=auto` | `auto` (window shape), `16:9`, `21:9`, `32:9` or a number: ultrawide Hor+ |
+| `USF_ASPECT_2D=stretch` | menus filling a wide screen (`stretch`) or at their proportions (`fit`) |
+| `USF_HEADLESS=1` | no window shown and no sound (unattended tests) |
+| `USF_XAUDIO2=1` | the game's sound through XAudio2 (work in progress) |
+| `USF_AUDIO_DUMP=dir` | write each audio source as raw float (`tools/audio_report.py`) |
 | `USF_DATA=dir` | our data folder (default `~/.local/share/usfiv-pc`: saves, settings, copies of files the game writes in its folder) |
 | `USF_TEXLOG=1` | log texture creation and the DDS files the game loads |
 | `USF_TEXDUMP=dir` | write every DDS the game loads to `dir` (keep it under `private/`) |
