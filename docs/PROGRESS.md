@@ -3,6 +3,18 @@
 Dated entries, newest first. Each entry says what was done, what was verified (and where) and links its study and
 screenshots.
 
+## 2026-11-15: M12, Android on the Galaxy S23; game sound; single player-1 input
+
+- The same recompiled game runs on the S23 (Adreno 740): launcher, menus, fights, movies (FFmpeg for arm64), the
+  game's sound (XAudio2: a muted second mastering voice had silenced everything), touch pad. Study:
+  [android-1511](studies/android-1511.md), with the Adreno fixes and where the frame time goes.
+- Performance: CPU-bound (GPU wait 0). Vertices no longer converted on the CPU, `getenv` out of per-draw paths,
+  indirect-call cache: 22-27 → 35-40 fps in the attract fight on the phone. Intel UHD: 60 fps at 720p and 1080p.
+- Button hints named after the buttons (LP / MK / HP...), player 1 on one device only (one touch moved two players),
+  landscape only, screen-shaped resolutions in the game's own RESOLUTION option.
+- Screenshots: `media/m12-android-fight.jpg`, `media/m12-android-menu.jpg`, `media/m12-button-names.jpg`,
+  `media/m12-game-audio.jpg`, `media/m12-pc-intel-720.jpg`.
+
 ## 2026-11-15: M11, movies, ultrawide, hidden test runs
 
 - **Movies**: the WMV movies (NVIDIA logo, the anime opening ending on the ULTRA logo, arcade prologues) play with

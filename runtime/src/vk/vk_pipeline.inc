@@ -59,15 +59,31 @@ static VkFormat decl_format(uint32_t t) {
     }
 }
 
+/* SCALED vertex types on a GPU without them: read as UNORM/SNORM (always available) and multiplied back in the
+ * vertex shader (K.vin[location]): no copy of the vertices on the CPU */
+static int scaled_alt(uint32_t type, VkFormat *f, float sc[4]) {
+    switch (type) {
+    case 5: *f = VK_FORMAT_R8G8B8A8_UNORM; sc[0] = sc[1] = sc[2] = sc[3] = 255.0f; return 1;              /* UBYTE4 */
+    case 6: *f = VK_FORMAT_R16G16_SNORM; sc[0] = sc[1] = 32767.0f; sc[2] = sc[3] = 1.0f; return 1;          /* SHORT2 */
+    case 7: *f = VK_FORMAT_R16G16B16A16_SNORM; sc[0] = sc[1] = sc[2] = sc[3] = 32767.0f; return 1;          /* SHORT4 */
+    case 13: *f = VK_FORMAT_A2B10G10R10_UNORM_PACK32; sc[0] = sc[1] = sc[2] = 1023.0f; sc[3] = 3.0f; return 1;   /* UDEC3 */
+    default: return 0;
+    }
+}
+static int widened(uint32_t type) {                          /* converted on the CPU (a type with no alternative) */
+    VkFormat f; float sc[4];
+    return (vk.vtx_widen & (1u << type)) && !scaled_alt(type, &f, sc);
+}
+
 /* A widened element (vk.vtx_widen) is appended to its vertex as 4 floats: its index among the stream's widened
  * elements in declaration order, or -1. */
 static int widen_index(D3DObj *decl, uint32_t upto) {
     uint32_t el = decl->code + 8 * upto, st = R16(el);
-    if (!(vk.vtx_widen & (1u << R8(el + 4)))) return -1;
+    if (!widened(R8(el + 4))) return -1;
     int k = 0;
     for (uint32_t e = 0; e < upto; e++) {
         uint32_t x = decl->code + 8 * e;
-        if (R16(x) == st && (vk.vtx_widen & (1u << R8(x + 4)))) k++;
+        if (R16(x) == st && widened(R8(x + 4))) k++;
     }
     return k;
 }
@@ -76,7 +92,7 @@ static uint32_t widen_count(D3DObj *decl, uint32_t st) {
     for (uint32_t e = 0; e < decl->code_size / 8; e++) {
         uint32_t x = decl->code + 8 * e;
         if (R16(x) == 0xFF || R16(x) >= 16) break;
-        if (R16(x) == st && (vk.vtx_widen & (1u << R8(x + 4)))) n++;
+        if (R16(x) == st && widened(R8(x + 4))) n++;
     }
     return n;
 }
@@ -132,6 +148,8 @@ static VkPipeline pipeline(GpuShader *vs, GpuShader *ps, D3DObj *decl, uint32_t 
         if (loc < 0 || !(vs->info.inputs_mask & (1u << loc)) || (have & (1u << loc))) continue;
         VkFormat f = decl_format(type);
         if (f == VK_FORMAT_UNDEFINED) continue;
+        { VkFormat af; float sc[4];
+          if ((vk.vtx_widen & (1u << type)) && scaled_alt(type, &af, sc)) f = af; }
         int wk = widen_index(decl, e);
         if (wk >= 0) {                                          /* appended as 4 floats after the original vertex */
             f = VK_FORMAT_R32G32B32A32_SFLOAT;
@@ -243,7 +261,7 @@ static uint32_t vcount(uint32_t topo, uint32_t prims) {
 }
 
 static uint32_t constants(int ps) {
-    uint32_t nc = ps ? 224 : 256, size = nc * 16 + 16 * 16 + 16 + 16;
+    uint32_t nc = ps ? 224 : 256, size = nc * 16 + 16 * 16 + 16 + 16 + (ps ? 0 : 256);
     uint8_t *p;
     uint32_t off = vk_ring_alloc(size, (uint32_t)vk.props.limits.minUniformBufferOffsetAlignment, (void **)&p);
     memcpy(p, ps ? (void *)g_dev.psc : (void *)g_dev.vsc, nc * 16);
@@ -262,6 +280,18 @@ static uint32_t constants(int ps) {
         misc[0] = 1.0f / vw;                                   /* D3D9 pixel centres are at integers: +0.5 px right */
         misc[1] = -1.0f / vh;                                  /* and +0.5 px down (NDC y points up) */
         misc[2] = as_x; misc[3] = as_y;                        /* ultrawide: clip-space scale about the centre */
+        float *vin = (float *)(p + nc * 16 + 288);             /* per vertex input location: the SCALED factor */
+        for (int i = 0; i < 64; i++) vin[i] = 1.0f;
+        D3DObj *d = d3d_obj(g_dev.decl);
+        if (d && vk.vtx_widen)
+            for (uint32_t e = 0; e < d->code_size / 8; e++) {
+                uint32_t el = d->code + 8 * e;
+                if (R16(el) == 0xFF || R16(el) >= 16) break;
+                VkFormat af; float sc[4];
+                int loc = sm3_attr_location(R8(el + 6), R8(el + 7));
+                if (loc >= 0 && loc < 16 && (vk.vtx_widen & (1u << R8(el + 4))) && scaled_alt(R8(el + 4), &af, sc))
+                    memcpy(&vin[4 * loc], sc, 16);
+            }
     }
     return off;
 }
@@ -292,7 +322,7 @@ void r_draw(int indexed, uint32_t prim, uint32_t base_vertex, uint32_t min_index
     GpuShader *vs = shader(d3d_obj(g_dev.vs)), *ps = shader(d3d_obj(g_dev.ps));
     D3DObj *decl = d3d_obj(g_dev.decl);
     if (!vs || !ps || vs->bad || ps->bad || !decl) { skipped_bad++; return; }
-    if (getenv("USF_SKIP_VS") && R32(g_dev.vs + 8) == (uint32_t)atoi(getenv("USF_SKIP_VS"))) return;   /* debugging */
+    if (usf_env("USF_SKIP_VS") && R32(g_dev.vs + 8) == (uint32_t)atoi(usf_env("USF_SKIP_VS"))) return;   /* debugging */
     vk_ring_reserve(8u << 20);
     /* textures first (uploads end the render pass and may flush, which resets the descriptor pool) */
     for (uint32_t s = 0; s < 16; s++) if (ps->info.sampler_type[s]) vk_texture(d3d_obj(g_dev.tex[s]));
@@ -313,7 +343,7 @@ void r_draw(int indexed, uint32_t prim, uint32_t base_vertex, uint32_t min_index
     for (uint32_t s = 0; s < 4; s++)
         if (vs->info.sampler_type[s]) { bind_sampler(&wr[nw], &ii[nw], set, 18 + s, 12 + s, vs->info.sampler_type[s]); nw++; }
     uint32_t nverts = vcount(prim, count);
-    if (getenv("USF_DRAWLOG") && g_dev.frames == (uint32_t)atoi(getenv("USF_DRAWLOG")))
+    if (USF_DRAWLOG_NOW())
         fprintf(stderr, "draw rt %08x(%ux%u) ds %08x vs %08x ps %08x prim %u n %u idx %d blend %u %u/%u z %u/%u cull %u cw %x vp %u,%u %ux%u tex0 %08x fmt %u %ux%u usage %x st %u ref %u func %u pass %u mask %x wmask %x hasds %d\n",
                 g_dev.rt[0], cur.w, cur.h, g_dev.ds, d3d_shader_hash(g_dev.vs), d3d_shader_hash(g_dev.ps), prim, count, indexed, g_dev.rs[27],
                 g_dev.rs[19], g_dev.rs[20], g_dev.rs[7], g_dev.rs[14], g_dev.rs[22], g_dev.rs[168], g_dev.vp[0], g_dev.vp[1],
@@ -323,20 +353,20 @@ void r_draw(int indexed, uint32_t prim, uint32_t base_vertex, uint32_t min_index
                 g_dev.rs[58], g_dev.rs[59], cur.has_depth);
     /* USF_TEXDBG=WxH (with USF_DRAWLOG and USF_SHOT_DIR): texture 0 of that size, as the game's memory holds it
      * (tex_<guest>.raw, the level-0 bytes) and as the GPU holds it (gputex_<frame>_<w>x<h>.bgra, written with the shot) */
-    if (getenv("USF_DRAWLOG") && g_dev.frames == (uint32_t)atoi(getenv("USF_DRAWLOG")) && getenv("USF_TEXDBG") &&
-        getenv("USF_SHOT_DIR") && d3d_obj(g_dev.tex[0])) {
+    if (USF_DRAWLOG_NOW() && usf_env("USF_TEXDBG") &&
+        usf_env("USF_SHOT_DIR") && d3d_obj(g_dev.tex[0])) {
         D3DObj *t = d3d_obj(g_dev.tex[0]);
         unsigned dw = 0, dh = 0;
-        if (sscanf(getenv("USF_TEXDBG"), "%ux%u", &dw, &dh) == 2 && t->width == dw && t->height == dh) {
+        if (sscanf(usf_env("USF_TEXDBG"), "%ux%u", &dw, &dh) == 2 && t->width == dw && t->height == dh) {
             extern void vk_debug_texture(GpuImage *g);
             if (!(t->usage & 3u)) vk_debug_texture(vk_texture(t));
             char fn[600];
-            snprintf(fn, sizeof fn, "%s/tex_%08x.raw", getenv("USF_SHOT_DIR"), g_dev.tex[0]);
+            snprintf(fn, sizeof fn, "%s/tex_%08x.raw", usf_env("USF_SHOT_DIR"), g_dev.tex[0]);
             FILE *f = fopen(fn, "wb");
             if (f) { fwrite(HOST(t->mem[0][0]), 1, t->size[0], f); fclose(f); }
         }
     }
-    if (getenv("USF_DRAWLOG") && g_dev.frames == (uint32_t)atoi(getenv("USF_DRAWLOG")) && prim == 6) {
+    if (USF_DRAWLOG_NOW() && prim == 6) {
         D3DObj *rt = d3d_obj(g_dev.rt[0]), *tx = d3d_obj(g_dev.tex[0]);
         fprintf(stderr, "   backbuffer %08x rt kind %d parent %08x usage %x; tex kind %d usage %x fmt %u %ux%u; ps c2 %.3f %.3f %.3f %.3f c3 %.3f %.3f %.3f %.3f\n",
                 g_dev.backbuffer, rt ? rt->kind : -1, rt ? rt->parent : 0, rt ? rt->usage : 0, tx ? tx->kind : -1,
@@ -377,7 +407,7 @@ void r_draw(int indexed, uint32_t prim, uint32_t base_vertex, uint32_t min_index
                 for (uint32_t e = 0; e < decl->code_size / 8 && k < nw; e++) {
                     uint32_t x = decl->code + 8 * e;
                     if (R16(x) == 0xFF || R16(x) >= 16) break;
-                    if (R16(x) != s || !(vk.vtx_widen & (1u << R8(x + 4)))) continue;
+                    if (R16(x) != s || !widened(R8(x + 4))) continue;
                     widen_value(R8(x + 4), in + R16(x + 2), (float *)(out + stride + 16u * k));
                     k++;
                 }
@@ -408,7 +438,7 @@ void r_draw(int indexed, uint32_t prim, uint32_t base_vertex, uint32_t min_index
         aspect_compute();
     }
     uint32_t dyn[2] = {constants(0), constants(1)};
-    VkDescriptorBufferInfo bi[2] = {{vk.ring, 0, 256 * 16 + 288}, {vk.ring, 0, 224 * 16 + 288}};
+    VkDescriptorBufferInfo bi[2] = {{vk.ring, 0, 256 * 16 + 288 + 256}, {vk.ring, 0, 224 * 16 + 288}};   /* VS: + vin[16] */
     for (int k = 0; k < 2; k++) {
         memset(&wr[nw], 0, sizeof wr[nw]);
         wr[nw].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;

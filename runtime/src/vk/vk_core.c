@@ -169,9 +169,13 @@ static void make_swapchain(void) {
     vkGetSwapchainImagesKHR(vk.dev, swap, &nsw, sw_img);
 }
 
+static double fence_wait_ms;                 /* summed between fps lines: time blocked on the GPU */
+static double now_ms(void);
 static void begin_frame(void) {
     uint32_t f = vk.frame % FRAMES;
+    double w0 = now_ms();
     vkWaitForFences(vk.dev, 1, &fences[f], VK_TRUE, UINT64_MAX);
+    fence_wait_ms += now_ms() - w0;
     vk.cmd = cmds[f];
     vk.dpool = dpools[f];
     vk.ring = rings[f];
@@ -322,7 +326,7 @@ static uint8_t *shot_ptr;
 static int shot_pending;
 
 static int want_shot(uint32_t frame) {
-    const char *l = getenv("USF_SHOT");
+    const char *l = usf_env("USF_SHOT");
     if (!l) return 0;
     for (const char *p = l; *p;) {
         if ((uint32_t)strtoul(p, NULL, 10) == frame) return 1;
@@ -442,16 +446,28 @@ static double now_ms(void) {
 }
 
 void vk_aspect_frame_end(void);
+/* every 2 s: fps, draws, and where the frame time goes: the game thread's CPU time per frame, the time it waited for
+ * the GPU per frame, and the longest frame (a hitch shows there even when the average is 60) */
+static double thread_cpu_ms(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts);
+    return ts.tv_sec * 1000.0 + ts.tv_nsec / 1e6;
+}
 static void fps_log(void) {
     vk_aspect_frame_end();
-    static double t0;
+    static double t0, c0, last, worst;
     static uint32_t f0, d0;
     double t = now_ms();
-    if (!t0) t0 = t;
+    if (!t0) { t0 = t; c0 = thread_cpu_ms(); last = t; }
+    if (t - last > worst) worst = t - last;
+    last = t;
     if (t - t0 >= 2000.0) {
-        fprintf(stderr, "usf: %.1f fps, %u draws/frame, ring %u KB\n", (g_dev.frames - f0) * 1000.0 / (t - t0),
-                (g_dev.draws - d0) / (g_dev.frames - f0 ? g_dev.frames - f0 : 1), vk.ring_used >> 10);
-        t0 = t; f0 = g_dev.frames; d0 = g_dev.draws;
+        uint32_t nf = g_dev.frames - f0 ? g_dev.frames - f0 : 1;
+        double c = thread_cpu_ms();
+        fprintf(stderr, "usf: %.1f fps, %u draws/frame, ring %u KB | cpu %.1f ms/f, gpu wait %.1f ms/f, worst frame %.1f ms\n",
+                (g_dev.frames - f0) * 1000.0 / (t - t0), (g_dev.draws - d0) / nf, vk.ring_used >> 10,
+                (c - c0) / nf, fence_wait_ms / nf, worst);
+        t0 = t; f0 = g_dev.frames; d0 = g_dev.draws; c0 = c; fence_wait_ms = 0; worst = 0;
     }
 }
 

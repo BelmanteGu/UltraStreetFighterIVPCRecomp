@@ -216,7 +216,7 @@ static void aspect_scale(float *sx, float *sy) {
     if (is_scaleform(d3d_shader_hash(g_dev.vs))) {
         if (cur.w != g_dev.bb_w) return;
         float fx = (float)cur.w / 1280.0f, fy = (float)cur.h / 720.0f, nb = fx > fy ? fx : fy;
-        const char *m = getenv("USF_ASPECT_2D");
+        const char *m = usf_env("USF_ASPECT_2D");
         if (scene || (m && !strcmp(m, "fit"))) { float f = (fx < fy ? fx : fy) / nb; *sx = *sy = f; }
         else { *sx = fx / nb; *sy = fy / nb; }
         return;

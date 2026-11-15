@@ -39,7 +39,7 @@ static int16_t axis(SDL_Gamepad *g, SDL_GamepadAxis a, int invert) {
 static uint16_t scripted(uint8_t *lt, uint8_t *rt);
 uint16_t usf_scripted_buttons(void) { uint8_t l = 0, r = 0; return scripted(&l, &r); }
 static uint16_t scripted(uint8_t *lt, uint8_t *rt) {
-    const char *sc = getenv("USF_INPUT");
+    const char *sc = usf_env("USF_INPUT");
     if (!sc) return 0;
     uint16_t b = 0;
     for (const char *p = sc; *p;) {
@@ -70,7 +70,9 @@ uint32_t x_XInputGetState(CPU *c, uint32_t a) {
     uint8_t lt = 0, rt = 0;
     int16_t lx = 0, ly = 0, rx = 0, ry = 0;
     int connected = 0;
-    SDL_Gamepad *g = pads[idx];
+    /* player 1 (keyboard, touch, the first controller) plays through the DirectInput pad; XInput only shows the
+     * other controllers (XInput 0 = the second one...), so no device is seen twice */
+    SDL_Gamepad *g = idx < 3 ? pads[idx + 1] : NULL;
     if (g) {
         connected = 1;
         static const struct { SDL_GamepadButton s; uint16_t x; } map[] = {
@@ -87,7 +89,7 @@ uint32_t x_XInputGetState(CPU *c, uint32_t a) {
         lx = axis(g, SDL_GAMEPAD_AXIS_LEFTX, 0); ly = axis(g, SDL_GAMEPAD_AXIS_LEFTY, 1);
         rx = axis(g, SDL_GAMEPAD_AXIS_RIGHTX, 0); ry = axis(g, SDL_GAMEPAD_AXIS_RIGHTY, 1);
     }
-    if (idx == 0) {                                            /* the keyboard is player 1 */
+    if (0) {                                                   /* (the keyboard is player 1 on the DirectInput pad) */
         connected = 1;
         const bool *k = SDL_GetKeyboardState(NULL);
         if (k[SDL_SCANCODE_UP] || k[SDL_SCANCODE_W]) b |= 0x0001;

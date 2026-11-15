@@ -413,7 +413,12 @@ int sm3_translate(const uint32_t *tokens, uint32_t ntokens, Sm3Shader *out) {
             if (x.in_used[n] & 2) sp(&x.body, "  t%d = in_t%d;\n", n, n);
         }
     } else {
-        for (int n = 0; n < 16; n++) if (x.in_used[n] & 1) sp(&x.body, "  v%d = in_v%d;\n", n, n);
+        for (int n = 0; n < 16; n++)
+            if (x.in_used[n] & 1) {                             /* times the SCALED factor of its location */
+                int loc = sm3_attr_location(x.in_usage[n], x.in_index[n]);
+                if (loc >= 0 && loc < 16) sp(&x.body, "  v%d = in_v%d * K.vin[%d];\n", n, n, loc);
+                else sp(&x.body, "  v%d = in_v%d;\n", n, n);
+            }
     }
     for (const uint32_t *p = tokens + 1; p < x.end && *p != 0x0000FFFFu; p += ilen(&x, p)) {
         if ((*p & 0xFFFF) == 0xFFFE) continue;
@@ -427,8 +432,8 @@ int sm3_translate(const uint32_t *tokens, uint32_t ntokens, Sm3Shader *out) {
     uint32_t pad_mask = 0;
     Str g = {0};
     sp(&g, "#version 450\n");
-    sp(&g, "layout(std140, set = 0, binding = %d) uniform U { vec4 c[%d]; ivec4 i[16]; ivec4 b; vec4 misc; } K;\n",
-       x.ps ? 1 : 0, x.ps ? 224 : 256);
+    sp(&g, "layout(std140, set = 0, binding = %d) uniform U { vec4 c[%d]; ivec4 i[16]; ivec4 b; vec4 misc;%s } K;\n",
+       x.ps ? 1 : 0, x.ps ? 224 : 256, x.ps ? "" : " vec4 vin[16];");
     for (int s = 0; s < 16; s++) {
         uint32_t st = out->sampler_type[s];
         if (!st) continue;

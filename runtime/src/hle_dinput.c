@@ -58,14 +58,18 @@ static uint32_t kb_state(CPU *c, uint32_t a) {
     memset(HOST(p), 0, n);
     int nk = 0;
     const bool *k = SDL_GetKeyboardState(&nk);
+    /* keys that play player 1's pad (and the touch pad, which sends them) are left out: the game would take the
+     * keyboard as a second player and one key would move both */
+    static const int pad_keys[] = {SDL_SCANCODE_UP, SDL_SCANCODE_DOWN, SDL_SCANCODE_LEFT, SDL_SCANCODE_RIGHT, SDL_SCANCODE_W,
+        SDL_SCANCODE_A, SDL_SCANCODE_S, SDL_SCANCODE_D, SDL_SCANCODE_U, SDL_SCANCODE_I, SDL_SCANCODE_O, SDL_SCANCODE_J,
+        SDL_SCANCODE_K, SDL_SCANCODE_L, SDL_SCANCODE_Q, SDL_SCANCODE_E, SDL_SCANCODE_RETURN, SDL_SCANCODE_BACKSPACE,
+        SDL_SCANCODE_ESCAPE};
     for (int s = 0; s < nk; s++) {
-        uint8_t d = k[s] ? dik_of_sdl(s) : 0;
+        int skip = 0;
+        for (size_t q = 0; q < sizeof pad_keys / sizeof pad_keys[0]; q++) skip |= s == pad_keys[q];
+        uint8_t d = k[s] && !skip ? dik_of_sdl(s) : 0;
         if (d && d < n) W8(p + d, 0x80);
     }
-    uint16_t b = usf_scripted_buttons();                      /* USF_INPUT: the same letters, as keys */
-    static const struct { uint16_t bit; uint8_t dik; } sm[] = {{0x0001, 0xC8}, {0x0002, 0xD0}, {0x0004, 0xCB},
-        {0x0008, 0xCD}, {0x0010, 0x1C}, {0x0020, 0x01}, {0x1000, 0x2C}, {0x2000, 0x2D}, {0x4000, 0x1E}, {0x8000, 0x1F}};
-    for (size_t i = 0; i < sizeof sm / sizeof sm[0]; i++) if ((b & sm[i].bit) && sm[i].dik < n) W8(p + sm[i].dik, 0x80);
     return 0;
 }
 static uint32_t kb_data(CPU *c, uint32_t a) { (void)c; if (ARG(3)) W32(ARG(3), 0); return 0; }   /* no buffered events */

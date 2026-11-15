@@ -39,12 +39,15 @@ static uint32_t GetAdapterIdentifier(CPU *c, uint32_t a) {
 static uint32_t modes[][2] = {{640, 480}, {800, 600}, {1024, 768}, {1280, 720}, {1280, 1024}, {1366, 768},
                                     {1600, 900}, {1920, 1080}, {2560, 1440}, {3840, 2160},
                                     {1920, 800}, {2560, 1080}, {3440, 1440}, {3840, 1600}, {5120, 1440},   /* 21:9, 32:9 */
-                                    {0, 0}};                         /* the screen's shape (USF_AUTO_RES), filled at first use */
-#define NMODES (modes[15][0] ? 16 : 15)
+                                    {0, 0}, {0, 0}, {0, 0}, {0, 0}};   /* the screen's shape (USF_AUTO_RES), filled at first use */
+static int nmodes = 15;
+#define NMODES nmodes
 static void auto_mode(void) {
-    int usf_auto_resolution(uint32_t *w, uint32_t *h);
+    int usf_screen_mode(int i, uint32_t *w, uint32_t *h);
     static int done;
-    if (!done) { done = 1; usf_auto_resolution(&modes[15][0], &modes[15][1]); }
+    if (done) return;
+    done = 1;
+    for (int i = 0; i < 4; i++) if (usf_screen_mode(i, &modes[nmodes][0], &modes[nmodes][1])) nmodes++;
 }
 static uint32_t GetAdapterModeCount(CPU *c, uint32_t a) { (void)c; (void)a; auto_mode(); return NMODES; }
 static uint32_t EnumAdapterModes(CPU *c, uint32_t a) {
@@ -195,7 +198,7 @@ uint32_t d3d_create_texture(int kind, uint32_t w, uint32_t h, uint32_t levels, u
 }
 static uint32_t CreateTexture(CPU *c, uint32_t a) {
     (void)c;
-    if (getenv("USF_TEXLOG")) fprintf(stderr, "CreateTexture %ux%u levels %u usage %x fmt %u pool %u (from %08x)\n", ARG(1), ARG(2), ARG(3), ARG(4), ARG(5), ARG(6), R32(a - 4));
+    if (usf_env("USF_TEXLOG")) fprintf(stderr, "CreateTexture %ux%u levels %u usage %x fmt %u pool %u (from %08x)\n", ARG(1), ARG(2), ARG(3), ARG(4), ARG(5), ARG(6), R32(a - 4));
     return new_texture(OBJ_TEXTURE, ARG(1), ARG(2), 1, ARG(3), ARG(4), ARG(5), ARG(6), ARG(7));
 }
 static uint32_t CreateVolumeTexture(CPU *c, uint32_t a) { (void)c; return new_texture(OBJ_VOLUME, ARG(1), ARG(2), ARG(3), ARG(4), ARG(5), ARG(6), ARG(7), ARG(8)); }
@@ -327,7 +330,7 @@ static uint32_t DrawPrimitive(CPU *c, uint32_t a) { (void)c; r_draw(0, ARG(1), 0
 static uint32_t DrawIndexedPrimitive(CPU *c, uint32_t a) { (void)c; r_draw(1, ARG(1), ARG(2), ARG(3), ARG(4), ARG(5), ARG(6), 0, 0, 0, 0); return 0; }
 static uint32_t DrawPrimitiveUP(CPU *c, uint32_t a) {
     (void)c;
-    if (getenv("USF_DRAWLOG") && g_dev.frames == (uint32_t)atoi(getenv("USF_DRAWLOG"))) {   /* the vertices, as floats */
+    if (USF_DRAWLOG_NOW()) {   /* the vertices, as floats */
         uint32_t n = ARG(1) == 6 ? ARG(2) + 2 : ARG(2) * 3, st = ARG(4);
         fprintf(stderr, "UP prim %u count %u stride %u fvf %x decl %08x:", ARG(1), ARG(2), st, g_dev.fvf, g_dev.decl);
         for (uint32_t v = 0; v < n && v < 4; v++) {
@@ -351,7 +354,7 @@ void vk_copy_surface(uint32_t src, uint32_t dst);
 static uint32_t StretchRect(CPU *c, uint32_t a) {
     (void)c;
     D3DObj *s = d3d_obj(ARG(1)), *d = d3d_obj(ARG(3));
-    if (getenv("USF_DRAWLOG") && g_dev.frames == (uint32_t)atoi(getenv("USF_DRAWLOG")))
+    if (USF_DRAWLOG_NOW())
         fprintf(stderr, "StretchRect %08x(kind %d usage %x parent %08x %ux%u) rect %08x -> %08x(kind %d usage %x parent %08x %ux%u) rect %08x filter %u\n",
                 ARG(1), s ? s->kind : -1, s ? s->usage : 0, s ? s->parent : 0, s ? s->width : 0, s ? s->height : 0, ARG(2),
                 ARG(3), d ? d->kind : -1, d ? d->usage : 0, d ? d->parent : 0, d ? d->width : 0, d ? d->height : 0, ARG(4), ARG(5));

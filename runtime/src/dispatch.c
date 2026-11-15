@@ -91,9 +91,17 @@ static void (*lookup(uint32_t a))(CPU *) {
     return fn;
 }
 
+/* indirect calls are most of the game's calls (C++ virtuals): a per-thread direct-mapped cache in front of the
+ * binary search over ~52,000 functions */
+#define ICACHE 8192
+static __thread struct { uint32_t addr; void (*fn)(CPU *); } icache[ICACHE];
+
 void usf_icall(CPU *c, uint32_t target) {
+    unsigned slot = (target >> 2) & (ICACHE - 1);
+    if (icache[slot].addr == target && icache[slot].fn) { icache[slot].fn(c); return; }
     if (usf_thunk_call(c, target)) return;
     void (*fn)(CPU *) = lookup(target);
+    if (fn) { icache[slot].addr = target; icache[slot].fn = fn; }
     if (!fn) usf_unknown(c, target, "indirect call to an address with no lifted function");
     fn(c);
 }

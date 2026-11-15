@@ -301,3 +301,13 @@ uint32_t d3d_shader_hash(uint32_t guest) {
     o->query_type = h ? h : 1;
     return o->query_type;
 }
+
+/* getenv cached: the names used in per-draw / per-call paths (at most 32 of them) */
+const char *usf_env(const char *name) {
+    static struct { const char *name, *val; } cache[32];
+    static int n;
+    for (int i = 0; i < n; i++) if (cache[i].name == name || !strcmp(cache[i].name, name)) return cache[i].val;
+    const char *v = getenv(name);
+    if (n < 32) { cache[n].name = name; cache[n].val = v; n++; }
+    return v;
+}
