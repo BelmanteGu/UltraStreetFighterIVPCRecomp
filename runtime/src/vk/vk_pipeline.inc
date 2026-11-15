@@ -261,13 +261,20 @@ void r_draw(int indexed, uint32_t prim, uint32_t base_vertex, uint32_t min_index
                 g_dev.vp[2], g_dev.vp[3], g_dev.tex[0], d3d_obj(g_dev.tex[0]) ? d3d_obj(g_dev.tex[0])->format : 0,
                 d3d_obj(g_dev.tex[0]) ? d3d_obj(g_dev.tex[0])->width : 0, d3d_obj(g_dev.tex[0]) ? d3d_obj(g_dev.tex[0])->height : 0,
                 d3d_obj(g_dev.tex[0]) ? d3d_obj(g_dev.tex[0])->usage : 0);
-    if (getenv("USF_DRAWLOG") && g_dev.frames == (uint32_t)atoi(getenv("USF_DRAWLOG")) && d3d_obj(g_dev.tex[0]) &&
-        d3d_obj(g_dev.tex[0])->format == 28 && getenv("USF_SHOT_DIR")) {                  /* A8 textures (glyph caches) as PGM in USF_SHOT_DIR */
+    /* USF_TEXDBG=WxH (with USF_DRAWLOG and USF_SHOT_DIR): texture 0 of that size, as the game's memory holds it
+     * (tex_<guest>.raw, the level-0 bytes) and as the GPU holds it (gputex_<frame>_<w>x<h>.bgra, written with the shot) */
+    if (getenv("USF_DRAWLOG") && g_dev.frames == (uint32_t)atoi(getenv("USF_DRAWLOG")) && getenv("USF_TEXDBG") &&
+        getenv("USF_SHOT_DIR") && d3d_obj(g_dev.tex[0])) {
         D3DObj *t = d3d_obj(g_dev.tex[0]);
-        char fn[600];
-        snprintf(fn, sizeof fn, "%s/a8_%08x.pgm", getenv("USF_SHOT_DIR"), g_dev.tex[0]);
-        FILE *f = fopen(fn, "wb");
-        if (f) { fprintf(f, "P5 %u %u 255\n", t->width, t->height); fwrite(HOST(t->mem[0][0]), 1, t->size[0], f); fclose(f); }
+        unsigned dw = 0, dh = 0;
+        if (sscanf(getenv("USF_TEXDBG"), "%ux%u", &dw, &dh) == 2 && t->width == dw && t->height == dh) {
+            extern void vk_debug_texture(GpuImage *g);
+            if (!(t->usage & 3u)) vk_debug_texture(vk_texture(t));
+            char fn[600];
+            snprintf(fn, sizeof fn, "%s/tex_%08x.raw", getenv("USF_SHOT_DIR"), g_dev.tex[0]);
+            FILE *f = fopen(fn, "wb");
+            if (f) { fwrite(HOST(t->mem[0][0]), 1, t->size[0], f); fclose(f); }
+        }
     }
     if (getenv("USF_DRAWLOG") && g_dev.frames == (uint32_t)atoi(getenv("USF_DRAWLOG")) && prim == 6) {
         D3DObj *rt = d3d_obj(g_dev.rt[0]), *tx = d3d_obj(g_dev.tex[0]);

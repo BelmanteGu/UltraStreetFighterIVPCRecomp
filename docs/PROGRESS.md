@@ -3,6 +3,24 @@
 Dated entries, newest first. Each entry says what was done, what was verified (and where) and links its study and
 screenshots.
 
+## 2026-11-15: M10, text and the character-select portrait
+
+- Intro lines, the "PRESS START" and arcade texts came out as fragments of letters, and the painted portrait on the
+  character select was missing. Followed down with new debug tools: the subtitle is a DDS image the game loads intact
+  (`USF_TEXDUMP`), its memory is intact at the draw and the GPU copy is intact (`USF_TEXDBG`), the vertices are right
+  (draw log now prints `DrawPrimitiveUP` vertices); the fault was in the shader translator. A ps 2.0 shader declares
+  `dcl t0` (texture coordinate) and `dcl v0` (colour): both are input 0, and the `v0` declaration overwrote the flag
+  set by `t0`, so `t0` was never read from the interpolated input (left undefined: per-pixel garbage on NVIDIA).
+  One character in `sm3.c` (`=` -> `|=`); all 662 game shaders still translate and validate.
+- Fixed by it: every intro/win line, the arcade texts, the character-select portrait, the noise in Small Airfield's
+  sky, and parts of hit effects. New full stage sweep: 28/28 play with no stop, **27 of 28 clean**
+  ([STAGES.md](STAGES.md)).
+- `TextureCaps` in the device caps no longer claims restrictions (POW2, SQUAREONLY, NONPOW2CONDITIONAL).
+- Still open: Cruise Ship Stern's HUD is tinted cyan (the HUD shader adds a colour that comes from the game's own
+  vertex data there); the save is not created.
+- Screenshots: `media/m10-intro-text-before.jpg`, `media/m10-intro-text-after.jpg`, `media/m10-intro-text.jpg`,
+  `media/m10-select-portrait.jpg`.
+
 ## 2026-11-15: M9, every stage tested; the title logo; the game folder is never written
 
 - Stage sweep like the Xbox 360 port's: `tools/stage_sweep.sh` plays every stage of the stage select in Versus -> CPU vs

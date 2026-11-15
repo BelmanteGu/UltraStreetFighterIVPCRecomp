@@ -346,7 +346,7 @@ static void collect(Ctx *x, uint32_t *out_mask, uint32_t *labels, int *nlabels, 
             uint32_t u = p[1], dreg = p[2], t = rtype(dreg), n = rnum(dreg);
             if (t == R_SAMPLER && n < 16) x->out->sampler_type[n] = (u >> 27) & 0xF;
             else if (t == R_INPUT && n < 16) {
-                x->in_used[n] = 1; x->in_usage[n] = u & 0x1F; x->in_index[n] = (u >> 16) & 0xF;
+                x->in_used[n] |= 1; x->in_usage[n] = u & 0x1F; x->in_index[n] = (u >> 16) & 0xF;
                 x->in_centroid[n] = (dreg >> 22) & 1;
                 if (x->ps && x->major < 3) { x->in_usage[n] = 10; x->in_index[n] = n; }   /* ps 2: v# = COLOR# */
             } else if (t == R_ADDR && x->ps && n < 16) {

@@ -331,8 +331,40 @@ static void shot_record(void) {
     shot_pending = 1;
 }
 
+/* Debug: a copy of one texture as the GPU holds it (asked by the draw log), written with the frame's screenshot. */
+static GpuImage *tex_dbg;
+static VkBuffer tex_dbg_buf;
+static uint8_t *tex_dbg_ptr;
+void vk_debug_texture(GpuImage *g) {
+    if (tex_dbg || !g || g->w * g->h > 2048u * 2048u) return;
+    if (!tex_dbg_buf) {
+        VkBufferCreateInfo bci = {VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
+        bci.size = 2048u * 2048u * 4u;
+        bci.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+        VKC(vkCreateBuffer(vk.dev, &bci, NULL, &tex_dbg_buf));
+        VkMemoryRequirements req;
+        vkGetBufferMemoryRequirements(vk.dev, tex_dbg_buf, &req);
+        VkDeviceMemory m = vk_alloc(req, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, (void **)&tex_dbg_ptr);
+        VKC(vkBindBufferMemory(vk.dev, tex_dbg_buf, m, 0));
+    }
+    vk_end_pass();
+    VkBufferImageCopy r = {0};
+    r.imageSubresource = (VkImageSubresourceLayers){VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+    r.imageExtent = (VkExtent3D){g->w, g->h, 1};
+    vkCmdCopyImageToBuffer(vk.cmd, g->img, VK_IMAGE_LAYOUT_GENERAL, tex_dbg_buf, 1, &r);
+    vk_barrier();
+    tex_dbg = g;
+}
+
 static void shot_write(uint32_t frame) {
     vkQueueWaitIdle(vk.queue);
+    if (tex_dbg) {
+        char tp[600];
+        snprintf(tp, sizeof tp, "%s/gputex_%05u_%ux%u.bgra", getenv("USF_SHOT_DIR") ? getenv("USF_SHOT_DIR") : "/tmp", frame, tex_dbg->w, tex_dbg->h);
+        FILE *tf = fopen(tp, "wb");
+        if (tf) { fwrite(tex_dbg_ptr, 4, tex_dbg->w * tex_dbg->h, tf); fclose(tf); }
+        tex_dbg = NULL;
+    }
     char path[256];
     snprintf(path, sizeof path, "%s/frame_%05u.ppm", getenv("USF_SHOT_DIR") ? getenv("USF_SHOT_DIR") : "/tmp", frame);
     FILE *f = fopen(path, "wb");

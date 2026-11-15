@@ -57,6 +57,9 @@ static void fill_caps(uint32_t p) {
     memset(HOST(p), 0, 304);
     for (uint32_t off = 8; off < 88; off += 4) W32(p + off, 0xFFFFFFFFu);   /* every capability bit of the early fields */
     W32(p, 1); W32(p + 4, 0);
+    /* TextureCaps: not every bit, some are restrictions (POW2 0x2, SQUAREONLY 0x20, NONPOW2CONDITIONAL 0x100,
+     * ALPHAPALETTE 0x80): perspective, alpha, repeat not scaled, projected, cube/volume maps and their mips. */
+    W32(p + 60, 0x1u | 0x4u | 0x40u | 0x400u | 0x800u | 0x2000u | 0x4000u | 0x8000u | 0x10000u | 0x200000u);
     W32(p + 20, 0x8000000Fu);                                  /* presentation intervals: immediate, one..four */
     W32(p + 88, 8192); W32(p + 92, 8192); W32(p + 96, 2048); W32(p + 100, 8192); W32(p + 104, 8192); W32(p + 108, 16);
     float f;
@@ -283,7 +286,21 @@ static uint32_t GetIndices(CPU *c, uint32_t a) { (void)c; W32(ARG(1), g_dev.ib);
 /* ---- device: draws ---- */
 static uint32_t DrawPrimitive(CPU *c, uint32_t a) { (void)c; r_draw(0, ARG(1), 0, 0, 0, ARG(2), ARG(3), 0, 0, 0, 0); return 0; }
 static uint32_t DrawIndexedPrimitive(CPU *c, uint32_t a) { (void)c; r_draw(1, ARG(1), ARG(2), ARG(3), ARG(4), ARG(5), ARG(6), 0, 0, 0, 0); return 0; }
-static uint32_t DrawPrimitiveUP(CPU *c, uint32_t a) { (void)c; r_draw(0, ARG(1), 0, 0, 0, 0, ARG(2), ARG(3), ARG(4), 0, 0); return 0; }
+static uint32_t DrawPrimitiveUP(CPU *c, uint32_t a) {
+    (void)c;
+    if (getenv("USF_DRAWLOG") && g_dev.frames == (uint32_t)atoi(getenv("USF_DRAWLOG"))) {   /* the vertices, as floats */
+        uint32_t n = ARG(1) == 6 ? ARG(2) + 2 : ARG(2) * 3, st = ARG(4);
+        fprintf(stderr, "UP prim %u count %u stride %u fvf %x decl %08x:", ARG(1), ARG(2), st, g_dev.fvf, g_dev.decl);
+        for (uint32_t v = 0; v < n && v < 4; v++) {
+            fprintf(stderr, " [");
+            for (uint32_t k = 0; k < st / 4; k++) { float f; uint32_t u = R32(ARG(3) + v * st + 4 * k); memcpy(&f, &u, 4); fprintf(stderr, " %g", f); }
+            fprintf(stderr, " ]");
+        }
+        fprintf(stderr, "\n");
+    }
+    r_draw(0, ARG(1), 0, 0, 0, 0, ARG(2), ARG(3), ARG(4), 0, 0);
+    return 0;
+}
 static uint32_t DrawIndexedPrimitiveUP(CPU *c, uint32_t a) {
     (void)c;
     r_draw(1, ARG(1), 0, ARG(2), ARG(3), 0, ARG(4), ARG(7), ARG(8), ARG(5), ARG(6));

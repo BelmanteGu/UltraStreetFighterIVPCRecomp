@@ -115,6 +115,9 @@ static uint32_t tex_LockRect(CPU *c, uint32_t a) {
     (void)c;
     D3DObj *o = d3d_obj(ARG(0));
     if (!o || ARG(1) >= o->levels) return 0x8876086Cu;
+    if (o->format == 28 && ARG(3) && getenv("USF_TEXLOG"))
+        fprintf(stderr, "lock A8 %08x rect %u,%u-%u,%u flags %x (from %08x)\n", ARG(0), R32(ARG(3)), R32(ARG(3) + 4),
+                R32(ARG(3) + 8), R32(ARG(3) + 12), ARG(4), R32(a - 4));
     return lock(o, 0, ARG(1), ARG(2), ARG(3));
 }
 static uint32_t tex_UnlockRect(CPU *c, uint32_t a) { (void)c; D3DObj *o = d3d_obj(ARG(0)); if (o) o->version++; return 0; }

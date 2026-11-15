@@ -3,45 +3,47 @@
 Every stage of the stage select, played natively on Linux (Vulkan, NVIDIA RTX 3050 laptop GPU) in **Versus -> CPU vs CPU**:
 both fighters are played by the game's own AI (the default picks, Juri vs Hakan), one run per stage, with renderer
 screenshots every 5 s of the fight. Same method as the Xbox 360 port's stage sweep. Made with
-[tools/stage_sweep.sh](../tools/stage_sweep.sh) and [tools/stage_gallery.py](../tools/stage_gallery.py) (2026-11-15).
+[tools/stage_sweep.sh](../tools/stage_sweep.sh) and [tools/stage_gallery.py](../tools/stage_gallery.py) (2026-11-15, after
+the shader-translator fix of M10).
 
-Status: **all 28 stages load and play to the end of the capture with no stop, at 60 fps. 26 of 28 look clean**;
-two show a rendering fault (below, under investigation). fps = median per-second rate over the last 40 s of the
-run (the fight), and the lowest second (round changes); draws = most draws in one frame over the same time.
+Status: **all 28 stages load and play with no stop at 60 fps; 27 of 28 look clean**, one shows a fault.
+fps = median per-second rate over the last 40 s of the run (three runs at once on one GPU); draws = most draws in
+one frame over the same time. Beautiful Bay (13) and Mad Gear Hideout (14) ran while a debugger session was also using
+the machine (54 and 56 fps median); alone they ran at 60 in the first sweep.
 
 | Cell | Region | Stage | fps | draws | Status |
 |---|---|---|---|---|---|
-| 1 | North America | Skyscraper Under Construction | 60 (min 50) | 421 | ✅ clean |
-| 2 | South Asia | Exciting Street Scene | 60 (min 43) | 506 | ✅ clean |
-| 3 | East Asia | Festival At The Old Temple | 60 (min 41) | 514 | ✅ clean |
-| 4 | South America | Cosmic Elevator | 60 (min 51) | 372 | ✅ clean |
-| 5 | Africa | Solar Eclipse | 60 (min 51) | 443 | ✅ clean |
-| 6 | Unknown | Crumbling Laboratory | 60 (min 51) | 478 | ✅ clean |
-| 7 | North America | Drive-in At Night | 60 (min 51) | 540 | ✅ clean |
-| 8 | East Asia | Crowded Downtown | 60 (min 49) | 477 | ✅ clean |
-| 9 | North America | Half-Pipe | 60 (min 51) | 385 | ✅ clean |
-| 10 | Europe | Snowy Rail Yard | 60 (min 51) | 437 | ✅ clean |
-| 11 | South America | Inland Jungle | 60 (min 51) | 424 | ✅ clean |
-| 12 | Africa | Small Airfield | 60 (min 51) | 491 | ⚠️ a block of white noise in the sky (top right) during the fight |
-| 13 | South Asia | Beautiful Bay | 60 (min 52) | 397 | ✅ clean |
-| 14 | North America | Mad Gear Hideout | 60 (min 51) | 479 | ✅ clean |
-| 15 | East Asia | Old Temple | 60 (min 51) | 359 | ✅ clean |
-| 16 | Europe | Cruise Ship Stern | 60 (min 51) | 380 | ⚠️ the whole frame, HUD included, washed in cyan |
-| 17 | Europe | Historic Distillery | 60 (min 51) | 467 | ✅ clean |
-| 18 | East Asia | Deserted Temple | 60 (min 51) | 310 | ✅ clean |
-| 19 | Europe | Blast Furnace | 60 (min 52) | 393 | ✅ clean |
-| 20 | Unknown | Secret Laboratory | 60 (min 52) | 542 | ✅ clean |
-| 21 | East Asia | Overpass | 60 (min 52) | 587 | ✅ clean |
-| 22 | Oceania | Volcanic Rim | 60 (min 52) | 295 | ✅ clean |
-| 23 | East Asia | Run-down Back Alley | 60 (min 52) | 377 | ✅ clean |
-| 24 | Unknown | Jurassic Era Research Facility | 60 (min 53) | 340 | ✅ clean |
-| 25 | South America | Pitch-black Jungle | 60 (min 51) | 426 | ✅ clean |
-| 26 | South Asia | Morning Mist Bay | 60 (min 51) | 375 | ✅ clean |
-| 27 | — | Training Stage | 60 (min 51) | 295 | ✅ clean |
-| 28 | East Asia | Pit Stop 109 | 60 (min 52) | 660 | ✅ clean |
+| 1 | North America | Skyscraper Under Construction | 60 | 380 | ✅ clean |
+| 2 | South Asia | Exciting Street Scene | 60 | 512 | ✅ clean |
+| 3 | East Asia | Festival At The Old Temple | 60 | 514 | ✅ clean |
+| 4 | South America | Cosmic Elevator | 60 | 383 | ✅ clean |
+| 5 | Africa | Solar Eclipse | 60 | 418 | ✅ clean |
+| 6 | Unknown | Crumbling Laboratory | 60 | 471 | ✅ clean |
+| 7 | North America | Drive-in At Night | 59 | 542 | ✅ clean |
+| 8 | East Asia | Crowded Downtown | 59 | 461 | ✅ clean |
+| 9 | North America | Half-Pipe | 60 | 409 | ✅ clean |
+| 10 | Europe | Snowy Rail Yard | 60 | 396 | ✅ clean |
+| 11 | South America | Inland Jungle | 60 | 415 | ✅ clean |
+| 12 | Africa | Small Airfield | 60 | 477 | ✅ clean |
+| 13 | South Asia | Beautiful Bay | 54 | 435 | ✅ clean |
+| 14 | North America | Mad Gear Hideout | 56 | 473 | ✅ clean |
+| 15 | East Asia | Old Temple | 59 | 318 | ✅ clean |
+| 16 | Europe | Cruise Ship Stern | 60 | 377 | ⚠️ the HUD (portraits, bars) is tinted cyan: the HUD shader adds a colour that comes from the game's own vertex data on this stage (cause not found yet) |
+| 17 | Europe | Historic Distillery | 60 | 458 | ✅ clean |
+| 18 | East Asia | Deserted Temple | 60 | 365 | ✅ clean |
+| 19 | Europe | Blast Furnace | 60 | 408 | ✅ clean |
+| 20 | Unknown | Secret Laboratory | 59 | 444 | ✅ clean |
+| 21 | East Asia | Overpass | 60 | 547 | ✅ clean |
+| 22 | Oceania | Volcanic Rim | 60 | 295 | ✅ clean |
+| 23 | East Asia | Run-down Back Alley | 60 | 365 | ✅ clean |
+| 24 | Unknown | Jurassic Era Research Facility | 60 | 372 | ✅ clean |
+| 25 | South America | Pitch-black Jungle | 60 | 426 | ✅ clean |
+| 26 | South Asia | Morning Mist Bay | 60 | 387 | ✅ clean |
+| 27 | — | Training Stage | 60 | 295 | ✅ clean |
+| 28 | East Asia | Pit Stop 109 | 60 | 677 | ✅ clean |
 
-Also seen in every stage and not stage-specific: the intro lines (Scaleform text drawn into a texture) come out as
-fragments of other letters, because new glyphs are packed over glyphs still in use in the glyph cache (open).
+History: the first sweep (M9) had 26 of 28 clean; Small Airfield's sky noise and the missing parts of many hit
+effects were the ps 2.0 texture-coordinate fault fixed in M10.
 
 ![all stages](media/stages-sheet.jpg)
 

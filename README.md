@@ -10,7 +10,8 @@ PowerVR and Xclipse too). No CPU emulation and no runtime translation in the res
 > **your own copy** of the game on Steam (the install is read in place; nothing is copied into this repository).
 
 > [!NOTE]
-> **Status (2026-11-15): M9, every stage.** All 28 stages play natively at 60 fps in CPU vs CPU, 26 of them clean
+> **Status (2026-11-15): M10, text and portraits.** Intro lines, menu texts and the character-select portrait
+> are drawn right (a shader-translator fault). Before that, **M9, every stage.** All 28 stages play natively at 60 fps in CPU vs CPU, 26 of them clean
 > ([STAGES.md](docs/STAGES.md)). Before that, **M8, a full match.** A whole Arcade match runs natively on Linux at 60 fps: character
 > select, loading, the fight, K.O., result and Game Over ([match-1511](docs/studies/match-1511.md)).
 > Before that, **M6, renderer.** The game's attract demo runs natively on Linux at 60 fps, drawn by its own
@@ -113,6 +114,7 @@ through SDL3.
 | `USF_DATA=dir` | our data folder (default `~/.local/share/usfiv-pc`: saves, settings, copies of files the game writes in its folder) |
 | `USF_TEXLOG=1` | log texture creation and the DDS files the game loads |
 | `USF_TEXDUMP=dir` | write every DDS the game loads to `dir` (keep it under `private/`) |
+| `USF_TEXDBG=WxH` | with `USF_DRAWLOG` and `USF_SHOT_DIR`: texture 0 of that size as the game's memory and the GPU hold it |
 
 ## Sister projects
 
