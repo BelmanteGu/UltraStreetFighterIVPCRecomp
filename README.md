@@ -10,7 +10,9 @@ PowerVR and Xclipse too). No CPU emulation and no runtime translation in the res
 > **your own copy** of the game on Steam (the install is read in place; nothing is copied into this repository).
 
 > [!NOTE]
-> **Status (2026-11-15): M6, renderer.** The game's attract demo runs natively on Linux at 60 fps, drawn by its own
+> **Status (2026-11-15): M8, a full match.** A whole Arcade match runs natively on Linux at 60 fps: character
+> select, loading, the fight, K.O., result and Game Over ([match-1511](docs/studies/match-1511.md)).
+> Before that, **M6, renderer.** The game's attract demo runs natively on Linux at 60 fps, drawn by its own
 > shaders translated to SPIR-V on Vulkan 1.1 ([renderer-1511](docs/studies/renderer-1511.md)).
 > Before that, **M5, runtime.** The lifted game boots natively on Linux: CRT start-up, WinMain, Steam
 > (offline layer), its window and its Direct3D 9 device on Vulkan ([runtime-1411](docs/studies/runtime-1411.md)).
@@ -21,7 +23,7 @@ PowerVR and Xclipse too). No CPU emulation and no runtime translation in the res
 > A first function list has 44,793 functions covering 99.88% of `.text` with no undecodable path
 > ([functions-1411](docs/studies/functions-1411.md)).
 
-![attract demo, native](docs/media/m6-attract-demo.jpg)
+![Juri vs Ibuki, native](docs/media/m8-fight-05300.jpg)
 
 ## Why the PC build
 
@@ -43,6 +45,7 @@ Xbox 360 port; what is new here is the x86-32 recompiler and the Windows runtime
 
 | Study | Question | Answer in one line |
 |---|---|---|
+| [match-1511](docs/studies/match-1511.md) | Does a whole match run natively? | yes: Arcade from title to Game Over at 60 fps, no stop in 260 s |
 | [analysis-1411](docs/studies/analysis-1411.md) | What is in the Steam build and what does it need? | x86-32, fixed base, no wrapper, 425 imports, ~2 M instructions, mostly SSE math |
 | [renderer-1511](docs/studies/renderer-1511.md) | Can D3D9 be drawn natively on Vulkan 1.1? | yes: attract demo at 60 fps with the game's own shaders |
 | [runtime-1411](docs/studies/runtime-1411.md) | How far does the lifted game boot on the PC? | to its window and Direct3D 9 device on Vulkan |
@@ -65,10 +68,44 @@ All read the game in place and write nothing into it. `private/` (gitignored) ho
 | [tools/funcs/callsites.py](tools/funcs/callsites.py) | Argument bytes pushed at every indirect call site (for the runtime's objects) |
 | [tools/difftest/difftest.py](tools/difftest/difftest.py) | Differential test: original x86 (native, 32-bit) vs lifted C, same inputs |
 | [runtime/build.sh](runtime/build.sh) | Builds the PC executable `private/build/usfiv` (runtime + lifted code) |
+| [tools/play_test.sh](tools/play_test.sh) | Unattended run with a scripted pad, screenshots and a contact sheet (`private/play/`) |
+| [tools/funcs/audit.py](tools/funcs/audit.py) | Counts places where a function is likely still missing |
 | [tools/term_shot.py](tools/term_shot.py) | Terminal-style JPEG of a tool's output, for `docs/media/` |
 | [tools/check_repo.py](tools/check_repo.py) | Checks the rules: files of at most 700 lines, no game content tracked |
 
 Setup: `python3 -m venv .venv && .venv/bin/pip install pefile capstone pillow`; clang, and the Android NDK for arm64.
+
+## Building and running (PC, Linux)
+
+Needs clang, SDL3, the Vulkan loader, libshaderc, Python 3 with `pefile capstone pillow`, and the game installed
+through Steam. Everything derived from the game is generated locally into `private/`.
+
+```sh
+python3 -m venv .venv && .venv/bin/pip install pefile capstone pillow
+sh tools/full_pipeline.sh   # or step by step:
+.venv/bin/python -I tools/funcs/discover.py && .venv/bin/python -I tools/funcs/callsites.py
+.venv/bin/python -I tools/lift/lift.py && sh tools/lift/build_check.sh
+.venv/bin/python -I tools/funcs/discover.py --exe cryptopp.dll --out private/analysis_cryptopp
+.venv/bin/python -I tools/lift/lift.py --exe cryptopp.dll --analysis private/analysis_cryptopp --out private/lifted_cryptopp --table usf_table_cryptopp
+LIFTED=private/lifted_cryptopp OBJ=private/obj_cryptopp sh tools/lift/build_check.sh
+sh runtime/build.sh
+private/build/usfiv          # run from the repository root
+```
+
+Keyboard (player 1, a DirectInput pad): arrows or WASD move, U I O = light / medium / heavy punch, J K L = light /
+medium / heavy kick, Enter = Start, Backspace / Esc = Back, Q / E = 3 punches / 3 kicks. Game controllers work
+through SDL3.
+
+| Variable | Effect |
+|---|---|
+| `USF_LOG=1` | log every Windows call the game makes |
+| `USF_SHOT=600,900` `USF_SHOT_DIR=dir` | write the back buffer of those frames as PPM (`tools/shots_to_jpg.py`) |
+| `USF_INPUT="700-706:S;900-906:A"` | press pad buttons during frame ranges (unattended tests) |
+| `USF_ALWAYS_FOCUS=1` | keep reading input when the window loses focus |
+| `USF_DRAWLOG=frame` | log every draw of that frame |
+| `USF_SHADER_DUMP=dir` | write the game's shaders (`tools/sm3_test.c` translates them) |
+| `USF_GPU=name` | prefer the Vulkan device whose name contains this |
+| `USF_NOVSYNC=1` | present without waiting for vblank |
 
 ## Sister projects
 

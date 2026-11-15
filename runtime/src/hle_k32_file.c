@@ -412,10 +412,53 @@ uint32_t k32_GetPrivateProfileStringA(CPU *c, uint32_t a) {
     return n;
 }
 
+/* Rewrites the .ini with [section] key=value set (NULL key: section removed; NULL value: key removed). */
 uint32_t k32_WritePrivateProfileStringA(CPU *c, uint32_t a) {
     (void)c;
-    usf_log("WritePrivateProfileString [%s] %s=%s (%s): not stored yet\n", STR(ARG(0)), ARG(1) ? STR(ARG(1)) : "",
-            ARG(2) ? STR(ARG(2)) : "", STR(ARG(3)));
+    char path[1024], line[1024], sect[256] = "";
+    path_arg(ARG(3), 0, path, sizeof path);
+    const char *ws = STR(ARG(0)), *wk = ARG(1) ? STR(ARG(1)) : NULL, *wv = ARG(2) ? STR(ARG(2)) : NULL;
+    static char out[1 << 16];
+    size_t o = 0;
+    int in_sect = 0, done = 0, seen_sect = 0;
+    FILE *f = fopen(path, "r");
+    while (f && fgets(line, sizeof line, f)) {
+        char t[1024];
+        snprintf(t, sizeof t, "%s", line);
+        t[strcspn(t, "\r\n")] = 0;
+        if (t[0] == '[') {
+            if (in_sect && !done && wk && wv) { o += (size_t)snprintf(out + o, sizeof out - o, "%s=%s\r\n", wk, wv); done = 1; }
+            char *e = strchr(t, ']'); if (e) *e = 0;
+            snprintf(sect, sizeof sect, "%s", t + 1);
+            in_sect = !strcasecmp(sect, ws);
+            seen_sect |= in_sect;
+            if (in_sect && !wk) continue;
+        } else if (in_sect) {
+            if (!wk) continue;
+            char *eq = strchr(t, '=');
+            if (eq && (size_t)(eq - t) == strlen(wk) && !strncasecmp(t, wk, strlen(wk))) {
+                if (wv && !done) o += (size_t)snprintf(out + o, sizeof out - o, "%s=%s\r\n", wk, wv);
+                done = 1;
+                continue;
+            }
+        }
+        o += (size_t)snprintf(out + o, sizeof out - o, "%s\r\n", t);
+        if (o > sizeof out - 2048) break;
+    }
+    if (f) fclose(f);
+    if (wk && wv && !done) {
+        if (!seen_sect) o += (size_t)snprintf(out + o, sizeof out - o, "[%s]\r\n", ws);
+        else if (in_sect) { /* section was last: append below it */ }
+        o += (size_t)snprintf(out + o, sizeof out - o, "%s=%s\r\n", wk, wv);
+    }
+    char dir[1024];
+    snprintf(dir, sizeof dir, "%s", path);
+    char *sl = strrchr(dir, '/');
+    if (sl) { *sl = 0; mkdirs(dir); }
+    f = fopen(path, "w");
+    if (!f) return 0;
+    fwrite(out, 1, o, f);
+    fclose(f);
     return 1;
 }
 

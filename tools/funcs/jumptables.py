@@ -72,6 +72,8 @@ def find_table(img, recent):
         if ins.mnemonic == "movzx" and len(ops) == 2 and ops[0].type == X.X86_OP_REG and \
                 ins.reg_name(ops[0].reg) == idx_reg and ops[1].type == X.X86_OP_MEM and ops[1].size == 1:
             mm = ops[1].mem
+            if img.section_of(mm.disp & 0xFFFFFFFF) is None:
+                break                                    # `movzx eax, byte [esi]`: data, not an index table
             if mm.base != 0 and mm.index == 0:
                 index_table, index_src = mm.disp & 0xFFFFFFFF, ins.reg_name(mm.base)
             elif mm.index != 0 and mm.base == 0 and mm.scale == 1:

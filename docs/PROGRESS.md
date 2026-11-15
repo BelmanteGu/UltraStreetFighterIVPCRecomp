@@ -3,6 +3,18 @@
 Dated entries, newest first. Each entry says what was done, what was verified (and where) and links its study and
 screenshots.
 
+## 2026-11-15: M8, a full Arcade match natively
+
+- Juri vs Ibuki on Solar Eclipse, from the title screen through character select, the arcade map, loading, both
+  rounds, K.O., Result, Continue and Game Over; a second Arcade run reached the VS screen and a fight with Zangief.
+  60 fps in the fight, 276-300 draws/frame, 260 s with no stop (Intel UHD, Vulkan).
+- Function discovery: start strength and overlap rules, orphan calls demoted, aligned vtable seeds, MSVC nop fillers
+  and table alignment as padding, thunk-run seeds, final passes to a fixed point; switch-table fixes. New
+  `tools/funcs/audit.py`: 286 -> 4 likely-missing functions; 44,564 functions.
+- `tools/play_test.sh` (unattended scripted run with screenshots and a contact sheet), `tools/contact_sheet.py`,
+  `tools/full_pipeline.sh`; `WritePrivateProfileStringA`.
+- Study: [match-1511](studies/match-1511.md). Screenshots: `media/m8-first-match-sheet.jpg`, `media/m8-fight-*.jpg`.
+
 ## 2026-11-15: M7, input and menus: title screen and the save dialog
 
 - Input: the game reads pads through DirectInput 8 (a game controller is enumerated; the keyboard and SDL3 pads feed

@@ -27,8 +27,11 @@ from descent import Descent  # noqa: E402
 from pe32 import DEFAULT_GAME, Image  # noqa: E402
 
 CODE, TABLE, PAD = 1, 2, 3
+FILLERS = (b"\x8d\xa4\x24\x00\x00\x00\x00", b"\x8d\x9b\x00\x00\x00\x00", b"\x8d\x64\x24\x00",
+           b"\x8d\x49\x00", b"\x8d\x40\x00", b"\x8b\xff", b"\x8b\xc0", b"\x8d\x36", b"\x8d\x3f")
+TRACE = {int(x, 16) for x in os.environ.get("DISCOVER_TRACE", "").split(",") if x}
 WEAK = ("pointer", "code-ref", "gap")   # origins that can be data: rejected when they do not decode as a function
-STRENGTH = {"entry": 3, "export": 3, "call": 3, "code-ref": 2, "gap": 2, "pointer": 1}
+STRENGTH = {"entry": 3, "export": 3, "call": 3, "vtable": 3, "extra": 3, "thunk": 3, "code-ref": 2, "gap": 2, "pointer": 1}
 PROLOGUES = (b"\x55\x8b\xec", b"\x8b\xff\x55")   # push ebp; mov ebp,esp (and the hot-patch form)
 
 
@@ -42,6 +45,7 @@ class Discovery:
         self.origin = {}                 # start -> how it was found
         self.owner = bytearray(img.text_end - img.text_start)
         self.rejected = set()            # weak candidates that turned out not to be code
+        self.insn_start = bytearray(img.text_end - img.text_start)   # 1 where a decoded instruction begins
 
     def add_start(self, a, why):
         if a not in self.starts and a not in self.rejected and self.img.in_text(a):
@@ -68,18 +72,28 @@ class Discovery:
         """The coverage map from the functions as they are now (padding found earlier is kept)."""
         pad = [i for i, b in enumerate(self.owner) if b == PAD] if PAD in self.owner else []
         self.owner = bytearray(len(self.owner))
+        self.insn_start = bytearray(len(self.owner))
         for i in pad:
             self.owner[i] = PAD
+        t0 = self.img.text_start
         for f in self.funcs.values():
             for a, size in f.insns.items():
                 self.mark(a, a + size, CODE)
+                self.insn_start[a - t0] = 1
             for t in f.tables:
                 for lo, hi in t.data_ranges():
                     self.mark(lo, hi, TABLE)
 
     def strength(self, a):
         k = STRENGTH.get(self.origin.get(a, "pointer").split(":")[0], 1)
-        return k + (1 if self.img.bytes_at(a, 3).startswith(PROLOGUES) else 0)
+        k += 1 if self.img.bytes_at(a, 3).startswith(PROLOGUES) else 0
+        t0 = self.img.text_start
+        if self.img.in_text(a - 3):
+            pad = self.img.u8(a - 1) in (0xCC, 0x90) and self.owner[a - 1 - t0] != CODE   # not a displacement byte
+            ret = self.img.u8(a - 1) == 0xC3 or self.img.u8(a - 3) == 0xC2                # right after `ret` / `ret n`
+            if pad or (ret and self.owner[a - 1 - t0] == CODE):
+                k += 2                   # at a function boundary: where the compiler puts functions
+        return k
 
     def weaker(self, sp, s):
         """True when start sp (inside an instruction of function s) is less trustworthy than s, so sp goes."""
@@ -87,8 +101,8 @@ class Discovery:
 
     def is_garbage(self, f):
         """A weak candidate is rejected when a path hits bytes that do not decode or it starts with a trap."""
-        if not self.origin.get(f.start, "").startswith(WEAK):
-            return False
+        if self.origin.get(f.start, "") in ("entry", "export", "extra", "call", "thunk"):
+            return False                 # vtable / orphan / weak starts come from data and are checked
         if f.bad or not f.insns:
             return True
         first = f.insns.get(f.start)
@@ -96,7 +110,9 @@ class Discovery:
             return True
         return self.img.bytes_at(f.start, 2) == b"\x00\x00"     # `add [eax], al`: zero bytes, not code
 
-    def reject(self, s):
+    def reject(self, s, why="?"):
+        if s in TRACE:
+            print("TRACE reject %x (%s): %s" % (s, self.origin.get(s), why))
         self.rejected.add(s)
         self.starts.discard(s)
         i = bisect.bisect_left(self.sorted_starts, s)
@@ -114,24 +130,29 @@ class Discovery:
                 continue
             f = self.d.run(s, self.starts.__contains__, self.next_start(s))
             n += 1
-            weak_spans = [sp for sp in f.spans if self.weaker(sp, s)]
+            weak_spans = [sp for sp in f.spans if self.origin.get(sp, "") not in ("entry", "export", "extra") and
+                          (self.strength(sp) < self.strength(s) or
+                           (self.strength(sp) == self.strength(s) and self.origin.get(sp, "").startswith(WEAK)))]
             if weak_spans:
                 for sp in weak_spans:    # a pointer that lands inside one of our instructions is data, not a start
-                    self.reject(sp)
+                    self.reject(sp, "inside an instruction of %x" % s)
                 queue.append(s)
                 continue
             labels = [sp for sp in f.flows_into if self.origin.get(sp, "").startswith(WEAK)
                       and not self.img.bytes_at(sp, 3).startswith(PROLOGUES)]
             if labels:
                 for sp in labels:        # a weak "start" our own code flows into is one of our labels
-                    self.reject(sp)
+                    self.reject(sp, "label of %x" % s)
                 queue.append(s)
                 continue
-            if f.spans and self.origin.get(s, "").startswith(WEAK):
-                self.reject(s)           # s runs through the middle of a stronger start: s is the misaligned one
+            if f.spans and self.origin.get(s, "") not in ("entry", "export", "extra") and \
+                    any(self.strength(sp) > self.strength(s) or
+                        (self.strength(sp) == self.strength(s) and self.origin.get(s, "").startswith(WEAK))
+                        for sp in f.spans):
+                self.reject(s, "spans stronger %s" % [hex(x) for x in f.spans])   # s is the misaligned one
                 continue
             if self.is_garbage(f):
-                self.reject(s)
+                self.reject(s, "garbage (bad=%s insns=%d)" % (f.bad, len(f.insns)))
                 continue
             self.funcs[s] = f
             for c in f.calls | f.tails:
@@ -161,10 +182,12 @@ class Discovery:
                 v = img.u32(a)
                 if v is None or not img.in_text(v):
                     continue
-                if img.bytes_at(v, 3).startswith(PROLOGUES) and v not in self.starts:
-                    # a pointer (vtable, callback table) to a classic prologue is a function even where another
-                    # candidate decoded over it misaligned: strong, so the misaligned one is rejected
-                    if self.add_start(v, "call"):
+                vtable_like = any(img.in_text(img.u32(a + k) or 0) for k in (-4, 4))
+                aligned = not self.claimed(v) or self.insn_start[v - img.text_start]   # not mid-instruction
+                if aligned and (vtable_like or img.bytes_at(v, 3).startswith(PROLOGUES)) and v not in self.starts:
+                    # a pointer in a vtable / callback table (code-pointer neighbours) or to a classic prologue is a
+                    # function even where another candidate decoded over it misaligned: strong, so that one goes
+                    if self.add_start(v, "vtable"):
                         added += 1
                         self.split_owner(v, [])
                 elif not self.claimed(v) and self.add_start(v, "pointer:" + sec):
@@ -189,12 +212,26 @@ class Discovery:
             while j < n and not self.owner[j]:
                 j += 1
             k = i
+            ka = (k + 3) & ~3                # tables are 4-aligned: the run may start in their alignment bytes
+            if ka + 4 <= j and img.in_text(int.from_bytes(mem[ka:ka + 4], "little")) and \
+                    img.in_text(int.from_bytes(mem[ka + 4:ka + 8], "little")):
+                if ka > k:
+                    self.mark(t0 + k, t0 + ka, PAD)   # the table's alignment bytes
+                k = ka
             while k + 4 <= j and img.in_text(int.from_bytes(mem[k:k + 4], "little")):
                 k += 4                       # leftover switch-table entries (code addresses) before the code
             if k > i:
                 self.mark(t0 + i, t0 + k, TABLE)
             at_boundary = True               # a run starts right after code, a table or padding
             while k < j:
+                filler = next((len(f) for f in FILLERS if mem[k:k + len(f)] == f and k + len(f) <= j), 0)
+                if filler and at_boundary:    # MSVC's multi-byte nops that align a table or the next function
+                    self.mark(t0 + k, t0 + k + filler, PAD)
+                    k += filler
+                    while k + 4 <= j and img.in_text(int.from_bytes(mem[k:k + 4], "little")):
+                        self.mark(t0 + k, t0 + k + 4, TABLE)
+                        k += 4
+                    continue
                 if mem[k] in (0xCC, 0x90):
                     p = k
                     while k < j and mem[k] in (0xCC, 0x90):
@@ -226,6 +263,18 @@ class Discovery:
             self.explore_all()
             passes.append(len(stale))
         return passes
+
+    def demote_orphans(self):
+        """A call target that no surviving function calls came from a candidate that was rejected: weak again."""
+        refs = set()
+        for f in self.funcs.values():
+            refs |= f.calls | f.tails
+        n = 0
+        for st in self.starts:
+            if self.origin.get(st) == "call" and st not in refs:
+                self.origin[st] = "pointer:orphan"
+                n += 1
+        return n
 
     def mark_noreturn(self):
         """Functions whose every path ends in a trap or a call that does not return (Func.never_returns)."""
@@ -263,11 +312,18 @@ def main():
     disc.add_start(img.entry, "entry")
     for va in img.exports:
         disc.add_start(va, "export")
+    mem = img.text_bytes()                 # runs of `jmp dword ptr [abs]` thunks (6 bytes apart): one function each
+    i = mem.find(b"\xff\x25")
+    while i != -1:
+        if mem[i + 6:i + 8] == b"\xff\x25" or mem[i - 6:i - 4] == b"\xff\x25":
+            if img.section_of(int.from_bytes(mem[i + 2:i + 6], "little")) in (".rdata", ".data"):
+                disc.add_start(img.text_start + i, "thunk")
+        i = mem.find(b"\xff\x25", i + 1)
     extra = os.path.join(a.out, "extra_starts.txt")   # starts reported by the runtime / difftest (indirect targets)
     if os.path.exists(extra):
         for line in open(extra):
             if line.strip() and not line.startswith("#"):
-                disc.add_start(int(line.split()[0], 16), "call")
+                disc.add_start(int(line.split()[0], 16), "extra")
     print("round  explored  +pointer  +gap  +noreturn  functions  unclaimed")
     for r in range(a.max_rounds):
         disc.rejected.clear()        # a candidate rejected against a wrong neighbour gets another chance
@@ -291,7 +347,11 @@ def main():
             break
 
     passes = disc.settle()
-    for _ in range(4):               # code only the stale paths reached is orphaned: fill those gaps, settle again
+    for _ in range(8):               # code only the stale paths reached is orphaned: fill those gaps, settle again
+        disc.rejected.clear()        # a rejection made against a neighbour that has changed since does not stand
+        disc.demote_orphans()
+        for st in [x for x in disc.sorted_starts if disc.origin.get(x) == "gap" and x not in disc.funcs]:
+            disc.funcs.pop(st, None)
         g = disc.pointer_seeds()     # (and pointers whose target was freed by a rejected candidate)
         disc.explore_all()
         for _ in range(400):
@@ -300,8 +360,9 @@ def main():
                 break
             g += gi
             disc.explore_all()
-        passes += disc.settle()
-        if not g:
+        settled = disc.settle()
+        passes += settled
+        if not g and not settled:    # stable: no new seed and nothing re-explored
             break
     print("settle: re-explored per pass %s" % passes)
     cov = coverage(disc)
