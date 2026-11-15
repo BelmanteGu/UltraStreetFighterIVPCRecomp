@@ -341,9 +341,26 @@ static void build_peb(void) {
 
 #ifdef __ANDROID__
 #include <SDL3/SDL_main.h>      /* main becomes SDL_main, called by SDLActivity: argv = game folder, data folder */
+#include <android/log.h>
+static int log_pipe[2];
+static void *log_thread(void *arg) {     /* stderr -> logcat (tag "usfiv"), line by line */
+    (void)arg;
+    char line[1024];
+    FILE *in = fdopen(log_pipe[0], "r");
+    while (in && fgets(line, sizeof line, in)) __android_log_write(ANDROID_LOG_INFO, "usfiv", line);
+    return NULL;
+}
+static void android_log(void) {
+    pthread_t t;
+    setvbuf(stderr, NULL, _IOLBF, 0);
+    if (pipe(log_pipe) == 0) { dup2(log_pipe[1], 2); pthread_create(&t, NULL, log_thread, NULL); }
+}
 #endif
 
 int main(int argc, char **argv) {
+#ifdef __ANDROID__
+    android_log();
+#endif
     g_headless = getenv("USF_HEADLESS") != NULL;
     if (g_headless) setenv("SDL_AUDIO_DRIVER", "dummy", 1);   /* sound is mixed (and can be dumped) but not played */
     const char *data = getenv("USF_DATA");
@@ -351,6 +368,19 @@ int main(int argc, char **argv) {
     if (data) snprintf(g_data_dir, sizeof g_data_dir, "%s", data);
     else snprintf(g_data_dir, sizeof g_data_dir, "%s/.local/share/usfiv-pc", getenv("HOME"));
     mkdir(g_data_dir, 0755);
+#ifdef __ANDROID__
+    {   /* development: <data>/env.txt lines KEY=VALUE become environment variables (USF_SHOT, USF_LOG...) */
+        char ep[1100], line[512];
+        snprintf(ep, sizeof ep, "%s/env.txt", g_data_dir);
+        FILE *ef = fopen(ep, "r");
+        while (ef && fgets(line, sizeof line, ef)) {
+            line[strcspn(line, "\r\n")] = 0;
+            char *eq = strchr(line, '=');
+            if (eq && line[0] != '#') { *eq = 0; setenv(line, eq + 1, 1); }
+        }
+        if (ef) fclose(ef);
+    }
+#endif
     const char *game = getenv("USFIV_GAME");
     snprintf(g_game_dir, sizeof g_game_dir, "%s",
              game ? game : (argc > 1 ? argv[1] : ""));

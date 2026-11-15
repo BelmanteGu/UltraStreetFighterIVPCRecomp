@@ -31,6 +31,8 @@ for f in runtime/src/*.c runtime/src/d3d9/*.c runtime/src/vk/*.c; do
   $CC $CFLAGS -c "$f" -o "$OBJ/$(basename "$f" .c).o" &
 done
 wait
+n_src=$(ls runtime/src/*.c runtime/src/d3d9/*.c runtime/src/vk/*.c | wc -l)
+[ "$(ls $OBJ/*.o | wc -l)" -eq "$n_src" ] || { echo "error: a runtime file did not compile"; exit 1; }
 LFLAGS="-O2 -fPIC -ffp-contract=off -fwrapv -fno-strict-aliasing -Iruntime/include"
 $CC $LFLAGS -Iprivate/lifted -c private/lifted/lifted_table.c -o $OBJ/lifted_table.o
 EXTRA=""
@@ -51,5 +53,5 @@ $CC -c $OBJ/callsites_blob.S -o $OBJ/callsites_blob.o
 $CXX -shared -o $OUT/libmain.so $OBJ/*.o private/obj/a64/lifted_[0-9]*.o $EXTRA $SHADERC \
   -L$SDL3_ANDROID -lSDL3 -lvulkan -landroid -llog -lm -static-libstdc++ -Wl,--gc-sections -Wl,-z,max-page-size=16384
 cp $SDL3_ANDROID/libSDL3.so $OUT/
-$TC/llvm-strip --strip-debug $OUT/libmain.so
+[ -n "${USF_KEEP_SYMBOLS:-}" ] || $TC/llvm-strip --strip-debug $OUT/libmain.so
 ls -la $OUT

@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/media/m11-219-fight.jpg" width="820" alt="Ultra Street Fighter IV, recompiled, 21:9">
+<img src="docs/media/icon.png" width="128" alt="USFIV PC Recomp icon">
 
 # Ultra Street Fighter IV — PC Recomp
 

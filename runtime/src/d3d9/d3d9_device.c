@@ -140,6 +140,15 @@ static uint32_t CreateDevice(CPU *c, uint32_t a) {
     for (int s = 0; s < 16; s++) { g_dev.ss[s][1] = 1; g_dev.ss[s][2] = 1; g_dev.ss[s][3] = 1; g_dev.ss[s][5] = 1; g_dev.ss[s][6] = 1; }
     g_dev.rs[7] = 1; g_dev.rs[14] = 1; g_dev.rs[23] = 4; g_dev.rs[22] = 3; g_dev.rs[19] = 2; g_dev.rs[20] = 1;   /* Z on, CCW cull... */
     g_dev.rs[168] = 0xF;                                       /* COLORWRITEENABLE */
+    /* the other D3D9 defaults the game relies on (Scaleform's masks never set the stencil write mask) */
+    g_dev.rs[58] = g_dev.rs[59] = 0xFFFFFFFFu;                 /* STENCILMASK, STENCILWRITEMASK */
+    g_dev.rs[53] = g_dev.rs[54] = g_dev.rs[55] = 1;            /* STENCILFAIL / ZFAIL / PASS = KEEP */
+    g_dev.rs[56] = 8;                                          /* STENCILFUNC = ALWAYS */
+    g_dev.rs[186] = g_dev.rs[187] = g_dev.rs[188] = 1; g_dev.rs[189] = 8;   /* CCW stencil */
+    g_dev.rs[190] = g_dev.rs[191] = g_dev.rs[192] = 0xF;       /* COLORWRITEENABLE1..3 */
+    g_dev.rs[19] = 2; g_dev.rs[20] = 1; g_dev.rs[171] = 1;     /* SRCBLEND ONE, DESTBLEND ZERO, BLENDOP ADD */
+    g_dev.rs[207] = 2; g_dev.rs[208] = 1; g_dev.rs[209] = 1;   /* SRCBLENDALPHA, DESTBLENDALPHA, BLENDOPALPHA */
+    g_dev.rs[25] = 8; g_dev.rs[23] = 4;                        /* ALPHAFUNC ALWAYS, ZFUNC LESSEQUAL */
     fprintf(stderr, "usf: Direct3D 9 device %ux%u format %u windowed %u flags %08x\n", g_dev.bb_w, g_dev.bb_h,
             g_dev.bb_fmt, R32(pp + 32), flags);
     apply_aspect(g_dev.bb_w, g_dev.bb_h);

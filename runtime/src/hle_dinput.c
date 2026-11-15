@@ -7,6 +7,7 @@
  * What it does not do: buffered data (GetDeviceData returns no events), mice, force feedback.
  */
 #include <SDL3/SDL.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "hle.h"
@@ -183,7 +184,9 @@ static uint32_t pad_enum_objects(CPU *c, uint32_t a) {
         W32(o + 20, ofs);
         W32(o + 24, type | (uint32_t)inst << 8);
         char name[32];
-        if (i < 7) snprintf(name, sizeof name, "%s", objs[i].name); else snprintf(name, sizeof name, "Button %d", i - 6);
+        /* the game shows these names in its button hints: the attacks as on the touch pad and the arcade panel */
+        static const char *bnames[10] = {"LK", "MK", "LP", "MP", "3P", "HP", "BACK", "START", "L3", "R3"};
+        if (i < 7) snprintf(name, sizeof name, "%s", objs[i].name); else snprintf(name, sizeof name, "%s", bnames[i - 7]);
         utf8_to_w(name, o + 32, 260);
         if (guest_call(c, cb, CONV_STDCALL, 2, o, ref) == 0) break;  /* DIENUM_STOP */
     }

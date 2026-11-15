@@ -52,9 +52,15 @@ VkFormat vk_d3d_format(uint32_t f, VkComponentMapping *swz, int *convert) {
     case 114: return VK_FORMAT_R32_SFLOAT;
     case 115: return VK_FORMAT_R32G32_SFLOAT;
     case 116: return VK_FORMAT_R32G32B32A32_SFLOAT;
-    case FOURCC('D', 'X', 'T', '1'): return VK_FORMAT_BC1_RGBA_UNORM_BLOCK;
-    case FOURCC('D', 'X', 'T', '2'): case FOURCC('D', 'X', 'T', '3'): return VK_FORMAT_BC2_UNORM_BLOCK;
-    case FOURCC('D', 'X', 'T', '4'): case FOURCC('D', 'X', 'T', '5'): return VK_FORMAT_BC3_UNORM_BLOCK;
+    /* DXT: BC on GPUs that have it; else decoded to RGBA8 on upload (vk_bcdec.c), as on most phones */
+    case FOURCC('D', 'X', 'T', '1'): if (!vk.feats.textureCompressionBC) { *convert = 2; return VK_FORMAT_R8G8B8A8_UNORM; }
+        return VK_FORMAT_BC1_RGBA_UNORM_BLOCK;
+    case FOURCC('D', 'X', 'T', '2'): case FOURCC('D', 'X', 'T', '3'):
+        if (!vk.feats.textureCompressionBC) { *convert = 3; return VK_FORMAT_R8G8B8A8_UNORM; }
+        return VK_FORMAT_BC2_UNORM_BLOCK;
+    case FOURCC('D', 'X', 'T', '4'): case FOURCC('D', 'X', 'T', '5'):
+        if (!vk.feats.textureCompressionBC) { *convert = 4; return VK_FORMAT_R8G8B8A8_UNORM; }
+        return VK_FORMAT_BC3_UNORM_BLOCK;
     default: return VK_FORMAT_B8G8R8A8_UNORM;                                    /* NULL / unknown: a colour target */
     }
 }
@@ -128,7 +134,10 @@ static void create(GpuImage *g, int kind, uint32_t d3dfmt, uint32_t w, uint32_t 
 static void upload(GpuImage *g, D3DObj *o) {
     int faces = o->kind == OBJ_CUBE ? 6 : 1;
     uint32_t total = 0;
-    for (uint32_t l = 0; l < g->levels; l++) total += (o->size[l] + 15u) * (uint32_t)faces * (g->convert ? 2u : 1u);
+    for (uint32_t l = 0; l < g->levels; l++) {
+        uint32_t lw = g->w >> l ? g->w >> l : 1, lh = g->h >> l ? g->h >> l : 1;
+        total += ((g->convert ? lw * lh * 4 : o->size[l]) + 15u) * (uint32_t)faces;
+    }
     vk_ring_reserve(total);
     vk_end_pass();
     VkBufferImageCopy regs[6 * MAX_LEVELS];
@@ -141,7 +150,10 @@ static void upload(GpuImage *g, D3DObj *o) {
             uint32_t sz = g->convert ? lw * lh * 4 : o->size[l];
             uint32_t off = vk_ring_alloc(sz, 16, (void **)&dst);
             const uint8_t *s = HOST(o->mem[f][l]);
-            if (g->convert == 1) {
+            if (g->convert >= 2) {
+                void bc_decode(int kind, const uint8_t *src, uint8_t *dst, uint32_t w, uint32_t h);
+                bc_decode(g->convert - 1, s, dst, lw, lh);
+            } else if (g->convert == 1) {
                 for (uint32_t i = 0; i < lw * lh; i++) { dst[4 * i] = s[3 * i]; dst[4 * i + 1] = s[3 * i + 1]; dst[4 * i + 2] = s[3 * i + 2]; dst[4 * i + 3] = 255; }
             } else {
                 memcpy(dst, s, sz);

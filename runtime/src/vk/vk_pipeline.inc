@@ -59,6 +59,53 @@ static VkFormat decl_format(uint32_t t) {
     }
 }
 
+/* A widened element (vk.vtx_widen) is appended to its vertex as 4 floats: its index among the stream's widened
+ * elements in declaration order, or -1. */
+static int widen_index(D3DObj *decl, uint32_t upto) {
+    uint32_t el = decl->code + 8 * upto, st = R16(el);
+    if (!(vk.vtx_widen & (1u << R8(el + 4)))) return -1;
+    int k = 0;
+    for (uint32_t e = 0; e < upto; e++) {
+        uint32_t x = decl->code + 8 * e;
+        if (R16(x) == st && (vk.vtx_widen & (1u << R8(x + 4)))) k++;
+    }
+    return k;
+}
+static uint32_t widen_count(D3DObj *decl, uint32_t st) {
+    uint32_t n = 0;
+    for (uint32_t e = 0; e < decl->code_size / 8; e++) {
+        uint32_t x = decl->code + 8 * e;
+        if (R16(x) == 0xFF || R16(x) >= 16) break;
+        if (R16(x) == st && (vk.vtx_widen & (1u << R8(x + 4)))) n++;
+    }
+    return n;
+}
+static void widen_value(uint32_t type, const uint8_t *p, float *o) {
+    int16_t s[4] = {0, 0, 0, 1};
+    switch (type) {
+    case 5: for (int i = 0; i < 4; i++) o[i] = p[i]; return;                                   /* UBYTE4 */
+    case 6: memcpy(s, p, 4); o[0] = s[0]; o[1] = s[1]; o[2] = 0; o[3] = 1; return;             /* SHORT2 */
+    case 7: memcpy(s, p, 8); for (int i = 0; i < 4; i++) o[i] = s[i]; return;                 /* SHORT4 */
+    case 13: { uint32_t v; memcpy(&v, p, 4); o[0] = (float)(v & 1023); o[1] = (float)((v >> 10) & 1023);
+               o[2] = (float)((v >> 20) & 1023); o[3] = (float)(v >> 30); return; }            /* UDEC3 */
+    case 4: o[0] = p[2] / 255.0f; o[1] = p[1] / 255.0f; o[2] = p[0] / 255.0f; o[3] = p[3] / 255.0f; return;   /* D3DCOLOR */
+    case 8: for (int i = 0; i < 4; i++) o[i] = p[i] / 255.0f; return;                          /* UBYTE4N */
+    case 9: case 10: { memcpy(s, p, type == 9 ? 4 : 8); if (type == 9) { s[2] = 0; s[3] = 32767; }
+               for (int i = 0; i < 4; i++) { float f = s[i] / 32767.0f; o[i] = f < -1 ? -1 : f; } return; }   /* SHORTxN */
+    case 11: case 12: { uint16_t u[4] = {0, 0, 0, 65535}; memcpy(u, p, type == 11 ? 4 : 8);
+               for (int i = 0; i < 4; i++) o[i] = u[i] / 65535.0f; return; }                   /* USHORTxN */
+    case 14: { uint32_t v; memcpy(&v, p, 4); for (int i = 0; i < 3; i++) { int x = (int)((v >> (10 * i)) & 1023); if (x > 511) x -= 1024;
+               float f = x / 511.0f; o[i] = f < -1 ? -1 : f; } o[3] = 1; return; }            /* DEC3N */
+    case 15: case 16: { uint16_t h[4] = {0, 0, 0, 0x3C00}; memcpy(h, p, type == 15 ? 4 : 8);
+               for (int i = 0; i < 4; i++) { uint32_t e = (h[i] >> 10) & 31, m = h[i] & 1023, sg = (uint32_t)(h[i] >> 15) << 31, b;
+                   if (!e) b = sg | (m ? 0 : 0); else if (e == 31) b = sg | 0x7F800000u | (m << 13);
+                   else b = sg | ((e + 112) << 23) | (m << 13);
+                   if (!e && m) { float f = m / 16777216.0f; o[i] = sg ? -f : f; continue; }
+                   memcpy(&o[i], &b, 4); } return; }                                            /* FLOAT16 */
+    default: o[0] = o[1] = o[2] = 0; o[3] = 1;
+    }
+}
+
 static VkPipeline pipeline(GpuShader *vs, GpuShader *ps, D3DObj *decl, uint32_t topo, const uint32_t *strides) {
     PipeKey k;
     memset(&k, 0, sizeof k);
@@ -85,6 +132,11 @@ static VkPipeline pipeline(GpuShader *vs, GpuShader *ps, D3DObj *decl, uint32_t 
         if (loc < 0 || !(vs->info.inputs_mask & (1u << loc)) || (have & (1u << loc))) continue;
         VkFormat f = decl_format(type);
         if (f == VK_FORMAT_UNDEFINED) continue;
+        int wk = widen_index(decl, e);
+        if (wk >= 0) {                                          /* appended as 4 floats after the original vertex */
+            f = VK_FORMAT_R32G32B32A32_SFLOAT;
+            off = strides[stream] - 16u * widen_count(decl, stream) + 16u * (uint32_t)wk;
+        }
         attr[na++] = (VkVertexInputAttributeDescription){(uint32_t)loc, stream, f, off};
         have |= 1u << loc;
         used_streams |= 1u << stream;
@@ -171,7 +223,13 @@ static VkPipeline pipeline(GpuShader *vs, GpuShader *ps, D3DObj *decl, uint32_t 
     ci.pMultisampleState = &ms; ci.pDepthStencilState = &ds; ci.pColorBlendState = &cbs; ci.pDynamicState = &dy;
     ci.layout = playout; ci.renderPass = cur.rp;
     VkPipeline p;
-    VKC(vkCreateGraphicsPipelines(vk.dev, VK_NULL_HANDLE, 1, &ci, NULL, &p));
+    VkResult r = vkCreateGraphicsPipelines(vk.dev, VK_NULL_HANDLE, 1, &ci, NULL, &p);
+    if (r != VK_SUCCESS) {                                       /* log it once, cache the failure, skip such draws */
+        fprintf(stderr, "usf: pipeline failed (%d): vs %08x ps %08x topo %u attrs", r, d3d_shader_hash(g_dev.vs), d3d_shader_hash(g_dev.ps), topo);
+        for (uint32_t a = 0; a < na; a++) fprintf(stderr, " [loc %u fmt %d off %u b%u]", attr[a].location, attr[a].format, attr[a].offset, attr[a].binding);
+        fprintf(stderr, "\n");
+        p = VK_NULL_HANDLE;
+    }
     if (!pipes[i].used) { pipes[i].k = k; pipes[i].p = p; pipes[i].used = 1; }
     return p;
 }
@@ -256,12 +314,13 @@ void r_draw(int indexed, uint32_t prim, uint32_t base_vertex, uint32_t min_index
         if (vs->info.sampler_type[s]) { bind_sampler(&wr[nw], &ii[nw], set, 18 + s, 12 + s, vs->info.sampler_type[s]); nw++; }
     uint32_t nverts = vcount(prim, count);
     if (getenv("USF_DRAWLOG") && g_dev.frames == (uint32_t)atoi(getenv("USF_DRAWLOG")))
-        fprintf(stderr, "draw rt %08x(%ux%u) ds %08x vs %08x ps %08x prim %u n %u idx %d blend %u %u/%u z %u/%u cull %u cw %x vp %u,%u %ux%u tex0 %08x fmt %u %ux%u usage %x\n",
+        fprintf(stderr, "draw rt %08x(%ux%u) ds %08x vs %08x ps %08x prim %u n %u idx %d blend %u %u/%u z %u/%u cull %u cw %x vp %u,%u %ux%u tex0 %08x fmt %u %ux%u usage %x st %u ref %u func %u pass %u mask %x wmask %x hasds %d\n",
                 g_dev.rt[0], cur.w, cur.h, g_dev.ds, d3d_shader_hash(g_dev.vs), d3d_shader_hash(g_dev.ps), prim, count, indexed, g_dev.rs[27],
                 g_dev.rs[19], g_dev.rs[20], g_dev.rs[7], g_dev.rs[14], g_dev.rs[22], g_dev.rs[168], g_dev.vp[0], g_dev.vp[1],
                 g_dev.vp[2], g_dev.vp[3], g_dev.tex[0], d3d_obj(g_dev.tex[0]) ? d3d_obj(g_dev.tex[0])->format : 0,
                 d3d_obj(g_dev.tex[0]) ? d3d_obj(g_dev.tex[0])->width : 0, d3d_obj(g_dev.tex[0]) ? d3d_obj(g_dev.tex[0])->height : 0,
-                d3d_obj(g_dev.tex[0]) ? d3d_obj(g_dev.tex[0])->usage : 0);
+                d3d_obj(g_dev.tex[0]) ? d3d_obj(g_dev.tex[0])->usage : 0, g_dev.rs[52], g_dev.rs[57], g_dev.rs[56], g_dev.rs[55],
+                g_dev.rs[58], g_dev.rs[59], cur.has_depth);
     /* USF_TEXDBG=WxH (with USF_DRAWLOG and USF_SHOT_DIR): texture 0 of that size, as the game's memory holds it
      * (tex_<guest>.raw, the level-0 bytes) and as the GPU holds it (gputex_<frame>_<w>x<h>.bgra, written with the shot) */
     if (getenv("USF_DRAWLOG") && g_dev.frames == (uint32_t)atoi(getenv("USF_DRAWLOG")) && getenv("USF_TEXDBG") &&
@@ -302,14 +361,35 @@ void r_draw(int indexed, uint32_t prim, uint32_t base_vertex, uint32_t min_index
             src = vb->mem[0][0] + g_dev.stream_off[s] + first * stride;
         }
         uint8_t *dst;
-        uint32_t bytes = nv * stride + 16;
-        offs[s] = vk_ring_alloc(bytes, 16, (void **)&dst);
-        memcpy(dst, HOST(src), bytes - 16);
+        uint32_t nw = vk.vtx_widen ? widen_count(decl, s) : 0;
+        if (!nw) {
+            uint32_t bytes = nv * stride + 16;
+            offs[s] = vk_ring_alloc(bytes, 16, (void **)&dst);
+            memcpy(dst, HOST(src), bytes - 16);
+        } else {                                                /* each vertex + its widened elements as floats */
+            uint32_t ns = stride + 16u * nw;
+            offs[s] = vk_ring_alloc(nv * ns + 16, 16, (void **)&dst);
+            for (uint32_t v = 0; v < nv; v++) {
+                const uint8_t *in = HOST(src + v * stride);
+                uint8_t *out = dst + (size_t)v * ns;
+                memcpy(out, in, stride);
+                uint32_t k = 0;
+                for (uint32_t e = 0; e < decl->code_size / 8 && k < nw; e++) {
+                    uint32_t x = decl->code + 8 * e;
+                    if (R16(x) == 0xFF || R16(x) >= 16) break;
+                    if (R16(x) != s || !(vk.vtx_widen & (1u << R8(x + 4)))) continue;
+                    widen_value(R8(x + 4), in + R16(x + 2), (float *)(out + stride + 16u * k));
+                    k++;
+                }
+            }
+            strides[s] = ns;
+        }
         bufs[s] = vk.ring;
     }
     bufs[16] = defaults_buf;
     offs[16] = 0;
     VkPipeline p = pipeline(vs, ps, decl, prim, strides);
+    if (!p) { skipped_bad++; return; }
     vkCmdBindPipeline(vk.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, p);
     for (uint32_t s = 0; s < 17; s++) if (s == 16 || strides[s]) vkCmdBindVertexBuffers(vk.cmd, s, 1, &bufs[s], &offs[s]);
     {   /* the positions, for the ultrawide cover test (vk_draw.c aspect_scale) */

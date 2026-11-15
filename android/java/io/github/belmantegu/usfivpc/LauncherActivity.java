@@ -57,7 +57,20 @@ public class LauncherActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (!busy) showMenu();
+        /* development over adb: am start -n .../.LauncherActivity --es game /sdcard/USFIV [--ez play true] */
+        Intent in = getIntent();
+        String g = in != null ? in.getStringExtra("game") : null;
+        if (g != null && isGame(g)) {
+            prefs().edit().putString("game", g).apply();
+            boolean go = in.getBooleanExtra("play", false);
+            setIntent(new Intent());
+            showMenu();
+            if (go) play();
+        }
     }
+
+    @Override
+    protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); }
 
     private SharedPreferences prefs() { return getSharedPreferences("launcher", MODE_PRIVATE); }
     String gameDir() { return prefs().getString("game", ""); }
@@ -96,21 +109,22 @@ public class LauncherActivity extends Activity {
             l.setImageResource(logo);
             l.setAdjustViewBounds(true);
             l.setScaleType(ImageView.ScaleType.FIT_START);
-            left.addView(l, new LinearLayout.LayoutParams(st.dp(250), st.dp(120)));
+            left.addView(l, new LinearLayout.LayoutParams(st.dp(190), st.dp(92)));
         }
         heading = st.heading("");
         left.addView(heading, wrap(6));
         menu = new LinearLayout(this);
         menu.setOrientation(LinearLayout.VERTICAL);
-        left.addView(menu, wrap(10));
+        left.addView(menu, wrap(8));
+        description = st.text("", 13, Color.WHITE, st.plain);
+        description.setLineSpacing(st.dp(2), 1f);
+        description.setPadding(st.dp(18), 0, 0, 0);
+        left.addView(description, wrap(12));
         root.addView(left, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         LinearLayout bottom = new LinearLayout(this);
         bottom.setOrientation(LinearLayout.VERTICAL);
-        bottom.setPadding(st.dp(36), 0, st.dp(24), st.dp(14));
-        description = st.text("", 14, Color.WHITE, st.plain);
-        description.setLineSpacing(st.dp(2), 1f);
-        bottom.addView(description, wrap(0));
+        bottom.setPadding(st.dp(54), 0, st.dp(24), st.dp(10));
         status = st.text("", 13, MenuStyle.ORANGE, st.plain);
         bottom.addView(status, wrap(4));
         progress = st.progress();
@@ -131,11 +145,12 @@ public class LauncherActivity extends Activity {
         items.clear(); actions.clear(); descriptions.clear(); menu.removeAllViews();
         String game = gameDir();
         if (isGame(game)) {
-            heading.setText("ULTRA STREET FIGHTER IV");
+            heading.setVisibility(View.GONE);                 /* the logo already names the game */
             add("Play", this::play, "Game: " + game + "\nYour own Steam copy, recompiled to run natively.");
             add("Change game files", this::pickFolder, "Select another copy of the game folder.");
             add("Import .zip", this::pickZip, "Extract a .zip of the game folder into the app (needs twice its size free).");
         } else {
+            heading.setVisibility(View.VISIBLE);
             heading.setText("SELECT GAME FILES");
             add("Select game folder", this::pickFolder,
                     "Copy the Steam folder \"Super Street Fighter IV - Arcade Edition\" to the phone,\nthen select it here (it is read in place).");
@@ -250,6 +265,7 @@ public class LauncherActivity extends Activity {
 
     /* ---- small things ---- */
     private void hideBars() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) getWindow().setDecorFitsSystemWindows(false);   /* edge to edge */
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && getWindow().getInsetsController() != null) {
             getWindow().getInsetsController().hide(WindowInsets.Type.systemBars());
             getWindow().getInsetsController().setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);

@@ -84,7 +84,11 @@ uint32_t u32_CreateWindowExW(CPU *c, uint32_t a) {
     sdl_init();
     char full[300];
     snprintf(full, sizeof full, "%s (USFIV-PC, native)", title[0] ? title : "Ultra Street Fighter IV");
+#ifdef __ANDROID__
+    g_window = SDL_CreateWindow(full, g_w, g_h, SDL_WINDOW_VULKAN | SDL_WINDOW_FULLSCREEN | SDL_WINDOW_HIDDEN);   /* immersive */
+#else
     g_window = SDL_CreateWindow(full, g_w, g_h, SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIDDEN);
+#endif
     if (!g_window) hle_fatal("SDL_CreateWindow: %s", SDL_GetError());
     fprintf(stderr, "usf: CreateWindowExW class '%s' title '%s' %dx%d style %08x wndproc %08x\n", cls, title, g_w, g_h,
             g_style, g_wndproc);

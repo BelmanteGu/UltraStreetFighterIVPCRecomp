@@ -166,6 +166,18 @@ static void *engine_main(void *arg) {
         deliver(engine_cpu);
         for (int i = 0; i < 2 * PASS; i++) { float s = out[i] * master; out[i] = s > 1 ? 1 : s < -1 ? -1 : s; }
         audio_dump(AUDIO_GAME, out, PASS);
+        if (getenv("USF_XAUDIO2_LOG")) {                                                  /* every 5 s */
+            static int pass_n;
+            if (++pass_n % 500 == 0) {
+                int nv = 0, nrun = 0, nq = 0; uint64_t played = 0;
+                pthread_mutex_lock(&mu);
+                for (int i = 0; i < MAXV; i++) if (voices[i].used && voices[i].kind == 0) {
+                    nv++; nrun += voices[i].running; nq += voices[i].qn; played += voices[i].played; }
+                pthread_mutex_unlock(&mu);
+                fprintf(stderr, "usf: xaudio2: %d source voices, %d running, %d buffers queued, %llu samples played, cb %08x\n",
+                        nv, nrun, nq, (unsigned long long)played, engine_cb);
+            }
+        }
         if (stream) SDL_PutAudioStreamData(stream, out, (int)sizeof out);
         /* pace: one pass per 10 ms of real time, a little ahead of the device */
         next += (double)PASS / RATE;
@@ -243,6 +255,8 @@ static int send_target(uint32_t sends) {               /* XAUDIO2_VOICE_SENDS {c
 }
 static uint32_t x_source(CPU *c, uint32_t a) {
     (void)c;
+    if (getenv("USF_XAUDIO2_LOG")) fprintf(stderr, "usf: xaudio2: CreateSourceVoice fmt tag %u ch %u rate %u bits %u\n",
+                                           R16(ARG(2)), R16(ARG(2) + 2), R32(ARG(2) + 4), R16(ARG(2) + 14));
     pthread_mutex_lock(&mu);
     int i = new_voice(0, vt_source);
     if (i >= 0) {
@@ -327,6 +341,15 @@ static uint32_t v_submit(CPU *c, uint32_t a) {
         v->q[(v->qhead + v->qn) % MAXQ] = (XBuf){R32(b), R32(b + 4), R32(b + 8), R32(b + 12), R32(b + 16), R32(b + 20),
                                                  R32(b + 24), R32(b + 28), R32(b + 32)};
         v->qn++;
+        if (getenv("USF_XAUDIO2_LOG")) {                       /* the loudest sample of every 200th buffer */
+            static int nsub;
+            if (++nsub % 200 == 0) {
+                float pk = 0; uint32_t bytes = R32(b + 4), d = R32(b + 8);
+                for (uint32_t k = 0; k + 4 <= bytes; k += 4) { float f = fl(R32(d + k)); if (f < 0) f = -f; if (f > pk && f < 1e6f) pk = f; }
+                fprintf(stderr, "usf: xaudio2: buffer %u bytes at %08x flags %x begin %u len %u, peak %.4f (as float)\n",
+                        bytes, d, R32(b), R32(b + 12), R32(b + 16), pk);
+            }
+        }
     }
     pthread_mutex_unlock(&mu);
     return r;

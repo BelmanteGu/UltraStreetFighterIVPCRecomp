@@ -26,6 +26,7 @@ typedef struct {
     uint32_t qfam;
     VkPhysicalDeviceProperties props;
     VkPhysicalDeviceFeatures feats;
+    uint32_t vtx_widen;                 /* bit t: D3D vertex type t has no Vulkan vertex format here (SCALED): widened */
     VkPhysicalDeviceMemoryProperties mem;
     VkCommandBuffer cmd;               /* the current frame's command buffer (recording) */
     uint32_t frame;                    /* frame counter */

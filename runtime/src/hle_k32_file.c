@@ -24,7 +24,7 @@
 
 #include "hle.h"
 
-typedef struct { int fd; char path[1024]; } File;
+typedef struct { int fd; char path[1024]; int names; } File;   /* names: a .m4s (button names, below) */
 
 static void user_root(char *out, size_t n) {
     snprintf(out, n, "%s/drive_c", g_data_dir);
@@ -142,6 +142,7 @@ static uint32_t create_file(CPU *c, uint32_t a, int wide) {
     File *f = calloc(1, sizeof *f);
     f->fd = fd;
     snprintf(f->path, sizeof f->path, "%s", path);
+    { size_t pl = strlen(path); f->names = pl > 4 && !strcasecmp(path + pl - 4, ".m4s"); }
     set_last_error(c, (disp == 4 || disp == 2) ? 0u : 0u);
     return handle_new(H_FILE, f);
 }
@@ -150,6 +151,27 @@ uint32_t k32_CreateFileW(CPU *c, uint32_t a) { return create_file(c, a, 1); }
 
 static File *fget(uint32_t h) { return handle_get(h, H_FILE); }
 
+/* The game names pad buttons "Button 1".."Button 16" (its localization, .m4s, UTF-16); the pad our runtime gives it
+ * has its buttons in a fixed order, so the names become the attacks / functions they are (as on the touch pad):
+ * same length, padded with NULs, so nothing else in the file moves. Only in memory: the game's files are not changed. */
+static void name_buttons(uint8_t *b, size_t n) {
+    static const char *names[17] = {0, "LK", "MK", "LP", "MP", "3P", "HP", "BACK", "START", "L3", "R3"};
+    for (int pass = 0; pass < 2; pass++)                       /* "Button 10".."16" before "Button 1".."9" */
+        for (int k = pass ? 1 : 10; k <= (pass ? 9 : 16); k++) {
+            if (!names[k]) continue;
+            char lit[16];
+            int ll = snprintf(lit, sizeof lit, "Button %d", k);
+            size_t bl = (size_t)ll * 2;
+            for (size_t i = 0; i + bl + 2 <= n; i += 2) {
+                int hit = 1;
+                for (int c = 0; c < ll && hit; c++) hit = b[i + 2 * c] == (uint8_t)lit[c] && b[i + 2 * c + 1] == 0;
+                if (!hit || b[i + bl] || b[i + bl + 1]) continue;  /* the whole string, NUL after it */
+                memset(b + i, 0, bl);
+                for (size_t c = 0; names[k][c]; c++) b[i + 2 * c] = (uint8_t)names[k][c];
+            }
+        }
+}
+
 uint32_t k32_ReadFile(CPU *c, uint32_t a) {
     File *f = fget(ARG(0));
     if (!f) { set_last_error(c, 6); return 0; }
@@ -157,6 +179,7 @@ uint32_t k32_ReadFile(CPU *c, uint32_t a) {
     ssize_t r = ov ? pread(f->fd, HOST(ARG(1)), ARG(2), (off_t)(R32(ov + 8) | (uint64_t)R32(ov + 12) << 32))
                    : read(f->fd, HOST(ARG(1)), ARG(2));
     if (r < 0) { set_errno_error(c); return 0; }
+    if (f->names && r > 0) name_buttons(HOST(ARG(1)), (size_t)r);
     if (ARG(3)) W32(ARG(3), (uint32_t)r);
     if (ov) {
         W32(ov, 0);                                            /* Internal: STATUS_SUCCESS */

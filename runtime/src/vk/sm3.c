@@ -40,7 +40,7 @@ typedef struct {
     uint32_t in_usage[16], in_index[16], in_used[16], in_centroid[16];
     uint32_t out_usage[12], out_index[12], out_used[12];
     int in_label, depth;
-    Str head, body, funcs;
+    Str head, body, funcs, init;          /* init: the def constants, set at the start of main() */
     Str *cur;
 } Ctx;
 
@@ -356,7 +356,9 @@ static void collect(Ctx *x, uint32_t *out_mask, uint32_t *labels, int *nlabels, 
             }
         } else if (op == 81 && rnum(p[1]) < 256 && rtype(p[1]) == R_CONST) {
             x->def_f[rnum(p[1])] = 1;
-            sp(&x->head, "const vec4 cd%u = uintBitsToFloat(uvec4(0x%08Xu, 0x%08Xu, 0x%08Xu, 0x%08Xu));\n", rnum(p[1]),
+            /* a global set in main(), not a const: older glslang (the NDK's shaderc) does not fold uintBitsToFloat */
+            sp(&x->head, "vec4 cd%u;\n", rnum(p[1]));
+            sp(&x->init, "  cd%u = uintBitsToFloat(uvec4(0x%08Xu, 0x%08Xu, 0x%08Xu, 0x%08Xu));\n", rnum(p[1]),
                p[2], p[3], p[4], p[5]);
         } else if (op == 48 && rnum(p[1]) < 16) {
             x->def_i[rnum(p[1])] = 1;
@@ -403,6 +405,7 @@ int sm3_translate(const uint32_t *tokens, uint32_t ntokens, Sm3Shader *out) {
     /* body */
     x.cur = &x.body;
     sp(&x.body, "void main() {\n");
+    if (x.init.s) sp(&x.body, "%s", x.init.s);
     if (x.ps) {
         sp(&x.body, "  vPos = vec4(gl_FragCoord.xy - 0.5, 0.0, 0.0);\n  vFace = vec4(gl_FrontFacing ? 1.0 : -1.0);\n");
         for (int n = 0; n < 16; n++) {
@@ -414,13 +417,14 @@ int sm3_translate(const uint32_t *tokens, uint32_t ntokens, Sm3Shader *out) {
     }
     for (const uint32_t *p = tokens + 1; p < x.end && *p != 0x0000FFFFu; p += ilen(&x, p)) {
         if ((*p & 0xFFFF) == 0xFFFE) continue;
-        if (instr(&x, *p, p + 1, x.end)) { free(x.head.s); free(x.body.s); free(x.funcs.s); return -1; }
+        if (instr(&x, *p, p + 1, x.end)) { free(x.head.s); free(x.body.s); free(x.funcs.s); free(x.init.s); return -1; }
     }
     if (ps1) { omask |= 1; sp(&x.body, "  oC0 = r0;\n"); }
     if (x.cur == &x.body) sp(&x.body, "  finish();\n}\n");
     else if (x.in_label) sp(&x.funcs, "}\n");
 
     /* header */
+    uint32_t pad_mask = 0;
     Str g = {0};
     sp(&g, "#version 450\n");
     sp(&g, "layout(std140, set = 0, binding = %d) uniform U { vec4 c[%d]; ivec4 i[16]; ivec4 b; vec4 misc; } K;\n",
@@ -466,6 +470,17 @@ int sm3_translate(const uint32_t *tokens, uint32_t ntokens, Sm3Shader *out) {
             sp(&g, "layout(location = 12) out vec4 out_oFog;\n");
             for (int n = 0; n < 8; n++) sp(&g, "layout(location = %d) out vec4 out_oT%d;\n", n, n);
         }
+        /* every varying location a pixel shader may read is written (zero if this shader has none there): a
+         * fragment input with no vertex output fails pipeline creation on some drivers (Adreno) */
+        uint32_t written = x.major >= 3 ? 0 : 0x1CFFu;
+        if (x.major >= 3)
+            for (int n = 0; n < 12; n++)
+                if (x.out_used[n] && !(x.out_usage[n] == 0 && x.out_index[n] == 0) && x.out_usage[n] != 4) {
+                    int loc = sm3_varying_location(x.out_usage[n], x.out_index[n]);
+                    if (loc >= 0) written |= 1u << loc;
+                }
+        for (int l = 0; l < 16; l++)
+            if (!(written & (1u << l))) { sp(&g, "layout(location = %d) out vec4 out_pad%d;\n", l, l); pad_mask |= 1u << l; }
     }
     if (x.head.s) sp(&g, "%s", x.head.s);
     for (int i = 0; i < nlabels; i++) sp(&g, "void label_%u();\n", labels[i]);
@@ -491,12 +506,13 @@ int sm3_translate(const uint32_t *tokens, uint32_t ntokens, Sm3Shader *out) {
             sp(&g, "  gl_Position = oPos; out_oD0 = oD0; out_oD1 = oD1; out_oFog = oFog;\n");
             for (int n = 0; n < 8; n++) sp(&g, "  out_oT%d = oT%d;\n", n, n);
         }
+        for (int l = 0; l < 16; l++) if (pad_mask & (1u << l)) sp(&g, "  out_pad%d = vec4(0.0);\n", l);
         sp(&g, "  gl_PointSize = 1.0;\n  gl_Position.xy *= K.misc.zw;\n  gl_Position.xy += K.misc.xy * gl_Position.w;\n");
     }
     sp(&g, "}\n");
     sp(&g, "%s", x.body.s);
     if (x.funcs.s) sp(&g, "%s", x.funcs.s);
-    free(x.head.s); free(x.body.s); free(x.funcs.s);
+    free(x.head.s); free(x.body.s); free(x.funcs.s); free(x.init.s);
     out->glsl = g.s;
     (void)loops;
     return 0;

@@ -135,6 +135,13 @@ static void make_swapchain(void) {
     vkGetPhysicalDeviceSurfaceCapabilitiesKHR(vk.gpu, surf, &caps);
     sw_ext = caps.currentExtent;
     if (sw_ext.width == 0xFFFFFFFFu) { int w, h; SDL_GetWindowSizeInPixels(g_window, &w, &h); sw_ext.width = (uint32_t)w; sw_ext.height = (uint32_t)h; }
+    /* Android: the surface comes in the panel's own (portrait) orientation with a 90/270 rotation; we draw the
+     * landscape picture as it is and let the compositor rotate it (identity transform, width and height swapped). */
+    VkSurfaceTransformFlagBitsKHR xf = caps.currentTransform;
+    if (xf & (VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR | VK_SURFACE_TRANSFORM_ROTATE_270_BIT_KHR)) {
+        uint32_t t = sw_ext.width; sw_ext.width = sw_ext.height; sw_ext.height = t;
+    }
+    if (caps.supportedTransforms & VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR) xf = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
     uint32_t nf = 64;
     VkSurfaceFormatKHR fmts[64];
     vkGetPhysicalDeviceSurfaceFormatsKHR(vk.gpu, surf, &nf, fmts);
@@ -149,7 +156,7 @@ static void make_swapchain(void) {
     ci.imageExtent = sw_ext;
     ci.imageArrayLayers = 1;
     ci.imageUsage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
-    ci.preTransform = caps.currentTransform;
+    ci.preTransform = xf;
     ci.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
     ci.presentMode = getenv("USF_NOVSYNC") ? VK_PRESENT_MODE_IMMEDIATE_KHR : VK_PRESENT_MODE_FIFO_KHR;
     ci.clipped = VK_TRUE;
@@ -204,6 +211,20 @@ static void pick_device(void) {
     vk.gpu = gpus[best];
     vkGetPhysicalDeviceProperties(vk.gpu, &vk.props);
     vkGetPhysicalDeviceFeatures(vk.gpu, &vk.feats);
+    {   /* SCALED vertex formats are optional (most phones lack them): those D3D types are widened to floats */
+        static const struct { uint32_t t; VkFormat f; } sc[] = {{4, VK_FORMAT_B8G8R8A8_UNORM}, {5, VK_FORMAT_R8G8B8A8_USCALED},
+            {6, VK_FORMAT_R16G16_SSCALED}, {7, VK_FORMAT_R16G16B16A16_SSCALED}, {8, VK_FORMAT_R8G8B8A8_UNORM},
+            {9, VK_FORMAT_R16G16_SNORM}, {10, VK_FORMAT_R16G16B16A16_SNORM}, {11, VK_FORMAT_R16G16_UNORM},
+            {12, VK_FORMAT_R16G16B16A16_UNORM}, {13, VK_FORMAT_A2B10G10R10_USCALED_PACK32},
+            {14, VK_FORMAT_A2B10G10R10_SNORM_PACK32}, {15, VK_FORMAT_R16G16_SFLOAT}, {16, VK_FORMAT_R16G16B16A16_SFLOAT}};
+        for (unsigned i = 0; i < sizeof sc / sizeof sc[0]; i++) {
+            VkFormatProperties fp;
+            vkGetPhysicalDeviceFormatProperties(vk.gpu, sc[i].f, &fp);
+            if (!(fp.bufferFeatures & VK_FORMAT_FEATURE_VERTEX_BUFFER_BIT)) vk.vtx_widen |= 1u << sc[i].t;
+        }
+        if (getenv("USF_VTX_WIDEN")) vk.vtx_widen |= (1u << 5) | (1u << 6) | (1u << 7) | (1u << 13);   /* test on the PC */
+        if (vk.vtx_widen) fprintf(stderr, "usf: vertex types widened to float on the CPU: mask %x\n", vk.vtx_widen);
+    }
     vkGetPhysicalDeviceMemoryProperties(vk.gpu, &vk.mem);
     fprintf(stderr, "usf: Vulkan device: %s (API %u.%u)\n", vk.props.deviceName, VK_API_VERSION_MAJOR(vk.props.apiVersion),
             VK_API_VERSION_MINOR(vk.props.apiVersion));
