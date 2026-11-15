@@ -14,7 +14,17 @@
 static uint32_t *sites;
 static uint32_t nsites;
 
+/* the Android build links the table into the library (tools/android/build_native.sh) */
+extern const unsigned char usf_callsites_blob[] __attribute__((weak)), usf_callsites_blob_end[] __attribute__((weak));
+
 static void load_sites(void) {
+    if (usf_callsites_blob && usf_callsites_blob_end > usf_callsites_blob) {
+        size_t n = (size_t)(usf_callsites_blob_end - usf_callsites_blob);
+        sites = malloc(n);
+        memcpy(sites, usf_callsites_blob, n);
+        nsites = (uint32_t)(n / 8);
+        return;
+    }
     FILE *f = fopen(getenv("USF_CALLSITES") ? getenv("USF_CALLSITES") : "private/analysis/callsite_args.bin", "rb");
     if (!f) { nsites = 0; sites = calloc(2, 4); fprintf(stderr, "usf: no call-site table (run tools/funcs/callsites.py)\n"); return; }
     fseek(f, 0, SEEK_END);

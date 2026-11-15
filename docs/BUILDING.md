@@ -1,0 +1,130 @@
+# Building from source
+
+Everything derived from the game (analysis, recompiled C, objects, the APK) is generated locally into `private/`
+(git-ignored). You need your own Steam install of the game.
+
+## PC (Linux)
+
+Needs clang, SDL3, the Vulkan loader, libshaderc, FFmpeg (libavformat/libavcodec/libswscale/libswresample) and
+Python 3 with `pefile capstone pillow numpy`.
+
+```sh
+python3 -m venv .venv && .venv/bin/pip install pefile capstone pillow numpy
+sh tools/full_pipeline.sh   # function discovery, call sites, lifter, compile for x86-64 and arm64, runtime
+private/build/usfiv          # run from the repository root
+```
+
+Step by step:
+
+```sh
+.venv/bin/python -I tools/funcs/discover.py && .venv/bin/python -I tools/funcs/callsites.py
+.venv/bin/python -I tools/lift/lift.py && sh tools/lift/build_check.sh
+.venv/bin/python -I tools/funcs/discover.py --exe cryptopp.dll --out private/analysis_cryptopp
+.venv/bin/python -I tools/lift/lift.py --exe cryptopp.dll --analysis private/analysis_cryptopp --out private/lifted_cryptopp --table usf_table_cryptopp
+LIFTED=private/lifted_cryptopp OBJ=private/obj_cryptopp sh tools/lift/build_check.sh
+sh runtime/build.sh
+```
+
+Keyboard (player 1): arrows or WASD move, U I O = light / medium / heavy punch, J K L = light / medium / heavy kick,
+Enter = Start, Backspace / Esc = Back, Q / E = 3 punches / 3 kicks. Controllers work through SDL3.
+
+## Android (arm64)
+
+Needs the Android SDK (build-tools 35, platform 35), NDK r28c, a JDK 17 and an SDL3 3.4 Android build. No Gradle.
+
+```sh
+sh tools/android/build_native.sh   # libmain.so: runtime + recompiled game (arm64) + shaderc; libSDL3.so
+sh tools/android/build_apk.sh      # private/android/usfiv-pc.apk (aapt2, javac, d8, zipalign, apksigner)
+adb install -r private/android/usfiv-pc.apk
+```
+
+The launcher art and icon are taken from `Imgs/` (`Fundo.png`, `Logo.png`, `Ícone.ico`) when present; that folder is
+not in git. **An APK built this way contains code recompiled from your game: never share it.**
+
+## Tools
+
+All read the game in place and write nothing into it. `private/` (gitignored) holds anything derived from the game.
+
+| Tool | What it does |
+|---|---|
+| [tools/pe_info.py](tools/pe_info.py) | PE facts: sections, base, imports, exports, PDB path, wrapper check, embedded libraries |
+| [tools/x86_census.py](tools/x86_census.py) | Instruction census of `.text`: x87/SSE, calls, jump tables |
+| [tools/funcs/discover.py](tools/funcs/discover.py) | Function discovery: seeds, recursive descent, switch tables, "never returns", settle pass; writes `private/analysis/functions.json` |
+| [tools/funcs/coverage_map.py](tools/funcs/coverage_map.py) | Picture of `.text`: code, switch tables, padding, unclaimed |
+| [tools/lift/lift.py](tools/lift/lift.py) | The lifter: every function to C (`private/lifted/`), with a census of what is not handled |
+| [tools/lift/build_check.sh](tools/lift/build_check.sh) | Compiles all lifted C for x86-64 and arm64 and counts errors |
+| [tools/funcs/callsites.py](tools/funcs/callsites.py) | Argument bytes pushed at every indirect call site (for the runtime's objects) |
+| [tools/difftest/difftest.py](tools/difftest/difftest.py) | Differential test: original x86 (native, 32-bit) vs lifted C, same inputs |
+| [runtime/build.sh](runtime/build.sh) | Builds the PC executable `private/build/usfiv` (runtime + lifted code) |
+| [tools/play_test.sh](tools/play_test.sh) | Unattended run with a scripted pad, screenshots and a contact sheet (`private/play/`) |
+| [tools/stage_sweep.sh](tools/stage_sweep.sh) | Every stage in CPU vs CPU, one run each, with screenshots (`private/sweep/`) |
+| [tools/stage_gallery.py](tools/stage_gallery.py) | The stage gallery for `docs/` from a sweep |
+| [tools/funcs/audit.py](tools/funcs/audit.py) | Counts places where a function is likely still missing |
+| [tools/term_shot.py](tools/term_shot.py) | Terminal-style JPEG of a tool's output, for `docs/media/` |
+| [tools/check_repo.py](tools/check_repo.py) | Checks the rules: files of at most 700 lines, no game content tracked |
+
+
+## Building and running (PC, Linux)
+
+Needs clang, SDL3, the Vulkan loader, libshaderc, FFmpeg (libavformat/libavcodec/libswscale/libswresample), Python 3 with `pefile capstone pillow`, and the game installed
+through Steam. Everything derived from the game is generated locally into `private/`.
+
+```sh
+python3 -m venv .venv && .venv/bin/pip install pefile capstone pillow
+sh tools/full_pipeline.sh   # or step by step:
+.venv/bin/python -I tools/funcs/discover.py && .venv/bin/python -I tools/funcs/callsites.py
+.venv/bin/python -I tools/lift/lift.py && sh tools/lift/build_check.sh
+.venv/bin/python -I tools/funcs/discover.py --exe cryptopp.dll --out private/analysis_cryptopp
+.venv/bin/python -I tools/lift/lift.py --exe cryptopp.dll --analysis private/analysis_cryptopp --out private/lifted_cryptopp --table usf_table_cryptopp
+LIFTED=private/lifted_cryptopp OBJ=private/obj_cryptopp sh tools/lift/build_check.sh
+sh runtime/build.sh
+private/build/usfiv          # run from the repository root
+```
+
+Keyboard (player 1, a DirectInput pad): arrows or WASD move, U I O = light / medium / heavy punch, J K L = light /
+medium / heavy kick, Enter = Start, Backspace / Esc = Back, Q / E = 3 punches / 3 kicks. Game controllers work
+through SDL3.
+
+| Variable | Effect |
+|---|---|
+| `USF_LOG=1` | log every Windows call the game makes |
+| `USF_SHOT=600,900` `USF_SHOT_DIR=dir` | write the back buffer of those frames as PPM (`tools/shots_to_jpg.py`) |
+| `USF_INPUT="700-706:S;900-906:A"` | press pad buttons during frame ranges (unattended tests) |
+| `USF_ALWAYS_FOCUS=1` | keep reading input when the window loses focus |
+| `USF_DRAWLOG=frame` | log every draw of that frame |
+| `USF_SHADER_DUMP=dir` | write the game's shaders (`tools/sm3_test.c` translates them) |
+| `USF_GPU=name` | prefer the Vulkan device whose name contains this |
+| `USF_NOVSYNC=1` | present without waiting for vblank (the game still paces itself at 60; use it for unattended runs) |
+| `USF_ASPECT=auto` | `auto` (window shape), `16:9`, `21:9`, `32:9` or a number: ultrawide Hor+ |
+| `USF_ASPECT_2D=stretch` | menus filling a wide screen (`stretch`) or at their proportions (`fit`) |
+| `USF_HEADLESS=1` | no window shown and no sound (unattended tests) |
+| `USF_XAUDIO2=1` | the game's sound through XAudio2 (work in progress) |
+| `USF_AUDIO_DUMP=dir` | write each audio source as raw float (`tools/audio_report.py`) |
+| `USF_DATA=dir` | our data folder (default `~/.local/share/usfiv-pc`: saves, settings, copies of files the game writes in its folder) |
+| `USF_TEXLOG=1` | log texture creation and the DDS files the game loads |
+| `USF_TEXDUMP=dir` | write every DDS the game loads to `dir` (keep it under `private/`) |
+| `USF_TEXDBG=WxH` | with `USF_DRAWLOG` and `USF_SHOT_DIR`: texture 0 of that size as the game's memory and the GPU hold it |
+
+
+## Runtime variables
+
+| Variable | Effect |
+|---|---|
+| `USF_LOG=1` | log every Windows call the game makes |
+| `USF_SHOT=600,900` `USF_SHOT_DIR=dir` | write the back buffer of those frames as PPM (`tools/shots_to_jpg.py`) |
+| `USF_INPUT="700-706:S;900-906:A"` | press pad buttons during frame ranges (unattended tests) |
+| `USF_ALWAYS_FOCUS=1` | keep reading input when the window loses focus |
+| `USF_DRAWLOG=frame` | log every draw of that frame |
+| `USF_SHADER_DUMP=dir` | write the game's shaders (`tools/sm3_test.c` translates them) |
+| `USF_GPU=name` | prefer the Vulkan device whose name contains this |
+| `USF_NOVSYNC=1` | present without waiting for vblank (the game still paces itself at 60; use it for unattended runs) |
+| `USF_ASPECT=auto` | `auto` (window shape), `16:9`, `21:9`, `32:9` or a number: ultrawide Hor+ |
+| `USF_ASPECT_2D=stretch` | menus filling a wide screen (`stretch`) or at their proportions (`fit`) |
+| `USF_HEADLESS=1` | no window shown and no sound (unattended tests) |
+| `USF_XAUDIO2=1` | the game's sound through XAudio2 (work in progress) |
+| `USF_AUDIO_DUMP=dir` | write each audio source as raw float (`tools/audio_report.py`) |
+| `USF_DATA=dir` | our data folder (default `~/.local/share/usfiv-pc`: saves, settings, copies of files the game writes in its folder) |
+| `USF_TEXLOG=1` | log texture creation and the DDS files the game loads |
+| `USF_TEXDUMP=dir` | write every DDS the game loads to `dir` (keep it under `private/`) |
+| `USF_TEXDBG=WxH` | with `USF_DRAWLOG` and `USF_SHOT_DIR`: texture 0 of that size as the game's memory and the GPU hold it |
+

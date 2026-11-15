@@ -1,131 +1,149 @@
-# Ultra Street Fighter IV (PC) Recomp
+<div align="center">
 
-Static recompilation of the **Windows (Steam) build of Ultra Street Fighter IV** (`SSFIV.exe`, x86-32, MSVC 2010) to
-native **Android arm64**, with graphics through **Vulkan 1.1** so that every phone GPU can run it (Adreno first, Mali,
-PowerVR and Xclipse too). No CPU emulation and no runtime translation in the result: no FEX, box64, Wine or Proton.
+<img src="docs/media/m11-219-fight.jpg" width="820" alt="Ultra Street Fighter IV, recompiled, 21:9">
+
+# Ultra Street Fighter IV — PC Recomp
+
+**The Steam version of Ultra Street Fighter IV, statically recompiled to native code.**
+
+Every function of `SSFIV.exe` (x86-32) translated to C and compiled for x86-64 and ARM64, with its own Windows
+runtime and a Direct3D 9 → Vulkan 1.1 renderer. Linux today, Android next. No emulation, no Wine, no FEX, no box64.
+
+<img src="https://img.shields.io/badge/linux-x86--64-C81E12?style=for-the-badge&logo=linux&logoColor=white&labelColor=3a3540" alt="Linux x86-64">
+<img src="https://img.shields.io/badge/android-ARM64-F07A1E?style=for-the-badge&logo=android&logoColor=white&labelColor=3a3540" alt="Android ARM64">
+<img src="https://img.shields.io/badge/graphics-vulkan%201.1-C81E12?style=for-the-badge&logo=vulkan&logoColor=white&labelColor=3a3540" alt="Vulkan 1.1">
+<img src="https://img.shields.io/badge/recompiled-44%2C564%20functions-9A9CA2?style=for-the-badge&labelColor=3a3540" alt="44,564 functions">
+<img src="https://img.shields.io/badge/stages-28%2F28%20clean-2ea44f?style=for-the-badge&labelColor=3a3540" alt="28/28 stages">
+
+<a href="#%EF%B8%8F-how-it-works"><img src="https://img.shields.io/badge/how%20it-works-1e1a26?style=for-the-badge&labelColor=3a3540" alt="How it works"></a>
+<a href="docs/BUILDING.md"><img src="https://img.shields.io/badge/build-from%20source-1e1a26?style=for-the-badge&labelColor=3a3540" alt="Build from source"></a>
+<a href="docs/PROGRESS.md"><img src="https://img.shields.io/badge/progress-log-1e1a26?style=for-the-badge&labelColor=3a3540" alt="Progress"></a>
+<a href="https://www.youtube.com/@belmante"><img src="https://img.shields.io/badge/youtube-Projeto%20Belmante-FF8A1F?style=for-the-badge&logo=youtube&logoColor=white&labelColor=3a3540" alt="Projeto Belmante on YouTube"></a>
+
+</div>
+
+---
 
 > [!IMPORTANT]
-> **This repository contains no game code or assets.** No executables, DLLs, game archives, shaders, recompiled output
-> or captures of the game's data. Everything derived from the game stays in `private/` (gitignored). To use it you need
-> **your own copy** of the game on Steam (the install is read in place; nothing is copied into this repository).
+> **No game files are included.** This repository has no executables, DLLs, game archives, shaders, recompiled
+> output or artwork of the game. Everything derived from the game is generated on your machine into `private/`
+> (git-ignored). You need **your own copy** of Ultra Street Fighter IV on Steam; it is read in place and never modified.
 
-> [!NOTE]
-> **Status (2026-11-15): M11, movies and ultrawide.** The opening movies play (FFmpeg) and 21:9 / 32:9 screens get a
-> wider view in the fights with the HUD at its proportions ([ultrawide-1511](docs/studies/ultrawide-1511.md)).
-> Before that, **M10, text and portraits.** Intro lines, menu texts and the character-select portrait
-> are drawn right (a shader-translator fault); all 28 stages clean; the save is written and loaded. Before that, **M9, every stage.** All 28 stages play natively at 60 fps in CPU vs CPU, all clean
-> ([STAGES.md](docs/STAGES.md)). Before that, **M8, a full match.** A whole Arcade match runs natively on Linux at 60 fps: character
-> select, loading, the fight, K.O., result and Game Over ([match-1511](docs/studies/match-1511.md)).
-> Before that, **M6, renderer.** The game's attract demo runs natively on Linux at 60 fps, drawn by its own
-> shaders translated to SPIR-V on Vulkan 1.1 ([renderer-1511](docs/studies/renderer-1511.md)).
-> Before that, **M5, runtime.** The lifted game boots natively on Linux: CRT start-up, WinMain, Steam
-> (offline layer), its window and its Direct3D 9 device on Vulkan ([runtime-1411](docs/studies/runtime-1411.md)).
-> The lifted C matches the original x86 code on 99.37% of the differential-test samples
-> ([difftest-1411](docs/studies/difftest-1411.md)). Before that, **M4, lifter.** 44,513 of 44,793 functions (99.37%) translated to C that compiles for x86-64
-> and arm64 ([lifter-1411](docs/studies/lifter-1411.md)); not run yet. Before that, **M2, function discovery.** The executable is plain x86-32 code with no copy-protection wrapper,
-> a fixed image base and 425 Windows imports; its float math is mostly SSE ([analysis-1411](docs/studies/analysis-1411.md)).
-> A first function list has 44,793 functions covering 99.88% of `.text` with no undecodable path
-> ([functions-1411](docs/studies/functions-1411.md)).
+## 📸 Screenshots
 
-![21:9 Hor+, native](docs/media/m11-219-fight.jpg)
+<div align="center">
 
-## Why the PC build
+| Ultrawide 21:9 (Hor+) | Before (the game stretched) |
+|:---:|:---:|
+| <img src="docs/media/m11-219-fight.jpg" alt="21:9 Hor+"> | <img src="docs/media/m11-219-before.jpg" alt="21:9 stretched"> |
+| <img src="docs/media/m11-219-select.jpg" alt="Character select, 21:9"> | <img src="docs/media/m11-219-menu.jpg" alt="Menu, 21:9"> |
 
-The Xbox 360 build already runs natively on Android ([UltraStreetFighterIVRecomp](https://github.com/BelmanteGu/UltraStreetFighterIVRecomp)).
-The PC build is the same game from the same source, but it is the copy most people own (Steam), it is the build the PC
-mods target, and it carries the last PC updates. Its renderer, Android app and data-format knowledge are reused from the
-Xbox 360 port; what is new here is the x86-32 recompiler and the Windows runtime.
+| Opening movie | Title | Intro, subtitles |
+|:---:|:---:|:---:|
+| <img src="docs/media/m11-movie-opening.jpg" alt="Opening"> | <img src="docs/media/m9-title-logo.jpg" alt="Title"> | <img src="docs/media/m10-intro-text.jpg" alt="Intro"> |
 
-## Documentation
+All 28 stages: [docs/STAGES.md](docs/STAGES.md) · ultrawide: [ultrawide-1511](docs/studies/ultrawide-1511.md)
+
+</div>
+
+## ✨ Features
+
+| | |
+|---|---|
+| 🚀 **Native** | 44,564 functions of `SSFIV.exe` (and all of `cryptopp.dll`) recompiled to C: x86 registers, flags, x87 and SSE as C, compiled with clang for x86-64 and ARM64. |
+| 🎨 **Vulkan 1.1** | Direct3D 9 implemented on Vulkan; the game's own shaders (SM 1.x – 3.0) translated to SPIR-V at run time. 60 fps. |
+| 🖥️ **Ultrawide** | 21:9 and 32:9 with a wider view in the fights (Hor+), the HUD at its proportions, whole menus. Anime cutscenes stay 16:9. |
+| 🎬 **Movies** | The WMV opening and arcade movies played with FFmpeg, with their sound. |
+| 🥊 **Everything plays** | Arcade from title to Game Over, Versus, all 28 stages, saves through a local Steam Remote Storage. |
+| 🎮 **Input** | Keyboard, controllers (SDL3) as DirectInput / XInput pads; touch controls on Android. |
+| 🔒 **Your files stay yours** | The Steam folder is never written; anything the game writes there goes to the app's own folder. |
+
+## 📋 Requirements
+
+| | |
+|---|---|
+| **Game** | Ultra Street Fighter IV on Steam (Windows build, the one with `SSFIV.exe`) |
+| **PC** | Linux x86-64, a Vulkan 1.1 GPU |
+| **Android** | ARM64, Android 10+, Vulkan 1.1 (Adreno, Mali, Xclipse, PowerVR); the game folder copied to the phone |
+
+## 📲 Installing
+
+**PC (Linux):** build it ([docs/BUILDING.md](docs/BUILDING.md)) and run `private/build/usfiv`; it finds the Steam
+install by itself.
+
+**Android (work in progress):**
+1. Build the APK ([docs/BUILDING.md](docs/BUILDING.md#android-arm64)) and install it.
+2. Copy the game folder (`Super Street Fighter IV - Arcade Edition`) to the phone, for example to `USFIV/`.
+3. Open **Ultra SFIV**, allow access to files, tap **Select game folder** (or **Import .zip**) and pick it.
+4. Tap **Play**.
+
+## ⚙️ How it works
+
+```
+SSFIV.exe (x86-32) ──► function discovery ──► lifter ──► C ──► clang ──► x86-64 / ARM64
+                         tools/funcs/            tools/lift/
+
+runtime (C)
+ ├─ kernel32, user32, Steam (offline), DirectInput, XInput, DirectShow (FFmpeg), XAudio2 …
+ ├─ Direct3D 9 ──► Vulkan 1.1   (shaders: D3D bytecode ──► GLSL ──► SPIR-V)
+ └─ ultrawide: Hor+ camera values + 2D at its proportions
+```
+
+The method, with the numbers, is told one question at a time in [docs/studies/](docs/studies/).
+
+## 🛠️ Building from source
+
+See [docs/BUILDING.md](docs/BUILDING.md). Short version (Linux, the game installed through Steam):
+
+```sh
+python3 -m venv .venv && .venv/bin/pip install pefile capstone pillow numpy
+sh tools/full_pipeline.sh          # discovery, lifter, compile, runtime -> private/build/usfiv
+sh tools/android/build_native.sh   # Android: libmain.so
+sh tools/android/build_apk.sh      # Android: private/android/usfiv-pc.apk
+```
+
+## 📊 Status
+
+| | |
+|:---:|---|
+| ✅ | Boots, menus, Arcade from title to Game Over, Versus, saves, 60 fps (Linux, Intel UHD and RTX 3050) |
+| ✅ | All 28 stages clean ([STAGES.md](docs/STAGES.md)) |
+| ✅ | Ultrawide 21:9 Hor+ ([ultrawide-1511](docs/studies/ultrawide-1511.md)) |
+| ✅ | Movies (FFmpeg) |
+| 🚧 | Game sound (XAudio2: written, off by default until an exit during the opening is found) |
+| 🚧 | Android: APK with launcher and touch controls built, first runs on the Galaxy S23 |
+
+## 📚 Documentation
 
 | Page | What it has |
 |---|---|
-| [docs/PLAN.md](docs/PLAN.md) | The architecture, the milestones, the risks |
-| [docs/RULES.md](docs/RULES.md) | How this repository is kept (700-line files, docs, screenshots, private data) |
-| [docs/PROGRESS.md](docs/PROGRESS.md) | What was done and verified, by date |
+| [docs/PROGRESS.md](docs/PROGRESS.md) | What was done and verified, by date, with screenshots |
 | [docs/STAGES.md](docs/STAGES.md) | Every stage played natively: status, fps, pictures |
-| [docs/studies/](docs/studies/) | One study per question, with the numbers |
-
-## Studies
+| [docs/BUILDING.md](docs/BUILDING.md) | Building, the tools, the runtime's variables |
+| [docs/PLAN.md](docs/PLAN.md) · [docs/RULES.md](docs/RULES.md) | The plan; how the repository is kept |
 
 | Study | Question | Answer in one line |
 |---|---|---|
 | [ultrawide-1511](docs/studies/ultrawide-1511.md) | Can it fill a 21:9 screen without stretching? | yes: Hor+ fights, HUD at its proportions, whole menus |
-| [match-1511](docs/studies/match-1511.md) | Does a whole match run natively? | yes: Arcade from title to Game Over at 60 fps, no stop in 260 s |
-| [analysis-1411](docs/studies/analysis-1411.md) | What is in the Steam build and what does it need? | x86-32, fixed base, no wrapper, 425 imports, ~2 M instructions, mostly SSE math |
-| [renderer-1511](docs/studies/renderer-1511.md) | Can D3D9 be drawn natively on Vulkan 1.1? | yes: attract demo at 60 fps with the game's own shaders |
+| [match-1511](docs/studies/match-1511.md) | Does a whole match run natively? | yes: Arcade from title to Game Over at 60 fps |
+| [renderer-1511](docs/studies/renderer-1511.md) | Can D3D9 be drawn natively on Vulkan 1.1? | yes: the game's own shaders, 60 fps |
 | [runtime-1411](docs/studies/runtime-1411.md) | How far does the lifted game boot on the PC? | to its window and Direct3D 9 device on Vulkan |
-| [difftest-1411](docs/studies/difftest-1411.md) | Does the lifted C do what the x86 does? | 99.37% of samples identical to the original run natively |
-| [lifter-1411](docs/studies/lifter-1411.md) | Can every function become C for both targets? | 99.37% lifted, 112/112 files compile for x86-64 and arm64; not run yet |
-| [functions-1411](docs/studies/functions-1411.md) | Where does every function start and end? | 44,793 functions, 668 switch tables, 99.88% of `.text` classified, 0 undecodable paths |
+| [difftest-1411](docs/studies/difftest-1411.md) | Does the lifted C do what the x86 does? | 99.37% of samples identical to the original |
+| [lifter-1411](docs/studies/lifter-1411.md) | Can every function become C for both targets? | 99.37% lifted, compiles for x86-64 and arm64 |
+| [functions-1411](docs/studies/functions-1411.md) | Where does every function start and end? | 44,793 functions (44,564 after M8), 668 switch tables |
+| [analysis-1411](docs/studies/analysis-1411.md) | What is in the Steam build? | x86-32, fixed base, no wrapper, 425 imports, mostly SSE |
 
-## Tools
+## ⚖️ Legal
 
-All read the game in place and write nothing into it. `private/` (gitignored) holds anything derived from the game.
+- Ultra Street Fighter IV © CAPCOM. This project is **not affiliated with or endorsed by** Capcom.
+- This repository contains **no** game code or assets; the game is read from the user's own copy. The launcher art
+  of a local Android build comes from files the builder provides (`Imgs/`, not in git).
+- Builds made from it contain code recompiled from your copy of the game: they are for your own use only.
 
-| Tool | What it does |
-|---|---|
-| [tools/pe_info.py](tools/pe_info.py) | PE facts: sections, base, imports, exports, PDB path, wrapper check, embedded libraries |
-| [tools/x86_census.py](tools/x86_census.py) | Instruction census of `.text`: x87/SSE, calls, jump tables |
-| [tools/funcs/discover.py](tools/funcs/discover.py) | Function discovery: seeds, recursive descent, switch tables, "never returns", settle pass; writes `private/analysis/functions.json` |
-| [tools/funcs/coverage_map.py](tools/funcs/coverage_map.py) | Picture of `.text`: code, switch tables, padding, unclaimed |
-| [tools/lift/lift.py](tools/lift/lift.py) | The lifter: every function to C (`private/lifted/`), with a census of what is not handled |
-| [tools/lift/build_check.sh](tools/lift/build_check.sh) | Compiles all lifted C for x86-64 and arm64 and counts errors |
-| [tools/funcs/callsites.py](tools/funcs/callsites.py) | Argument bytes pushed at every indirect call site (for the runtime's objects) |
-| [tools/difftest/difftest.py](tools/difftest/difftest.py) | Differential test: original x86 (native, 32-bit) vs lifted C, same inputs |
-| [runtime/build.sh](runtime/build.sh) | Builds the PC executable `private/build/usfiv` (runtime + lifted code) |
-| [tools/play_test.sh](tools/play_test.sh) | Unattended run with a scripted pad, screenshots and a contact sheet (`private/play/`) |
-| [tools/stage_sweep.sh](tools/stage_sweep.sh) | Every stage in CPU vs CPU, one run each, with screenshots (`private/sweep/`) |
-| [tools/stage_gallery.py](tools/stage_gallery.py) | The stage gallery for `docs/` from a sweep |
-| [tools/funcs/audit.py](tools/funcs/audit.py) | Counts places where a function is likely still missing |
-| [tools/term_shot.py](tools/term_shot.py) | Terminal-style JPEG of a tool's output, for `docs/media/` |
-| [tools/check_repo.py](tools/check_repo.py) | Checks the rules: files of at most 700 lines, no game content tracked |
+## 💜 Credits
 
-Setup: `python3 -m venv .venv && .venv/bin/pip install pefile capstone pillow`; clang, and the Android NDK for arm64.
-
-## Building and running (PC, Linux)
-
-Needs clang, SDL3, the Vulkan loader, libshaderc, FFmpeg (libavformat/libavcodec/libswscale/libswresample), Python 3 with `pefile capstone pillow`, and the game installed
-through Steam. Everything derived from the game is generated locally into `private/`.
-
-```sh
-python3 -m venv .venv && .venv/bin/pip install pefile capstone pillow
-sh tools/full_pipeline.sh   # or step by step:
-.venv/bin/python -I tools/funcs/discover.py && .venv/bin/python -I tools/funcs/callsites.py
-.venv/bin/python -I tools/lift/lift.py && sh tools/lift/build_check.sh
-.venv/bin/python -I tools/funcs/discover.py --exe cryptopp.dll --out private/analysis_cryptopp
-.venv/bin/python -I tools/lift/lift.py --exe cryptopp.dll --analysis private/analysis_cryptopp --out private/lifted_cryptopp --table usf_table_cryptopp
-LIFTED=private/lifted_cryptopp OBJ=private/obj_cryptopp sh tools/lift/build_check.sh
-sh runtime/build.sh
-private/build/usfiv          # run from the repository root
-```
-
-Keyboard (player 1, a DirectInput pad): arrows or WASD move, U I O = light / medium / heavy punch, J K L = light /
-medium / heavy kick, Enter = Start, Backspace / Esc = Back, Q / E = 3 punches / 3 kicks. Game controllers work
-through SDL3.
-
-| Variable | Effect |
-|---|---|
-| `USF_LOG=1` | log every Windows call the game makes |
-| `USF_SHOT=600,900` `USF_SHOT_DIR=dir` | write the back buffer of those frames as PPM (`tools/shots_to_jpg.py`) |
-| `USF_INPUT="700-706:S;900-906:A"` | press pad buttons during frame ranges (unattended tests) |
-| `USF_ALWAYS_FOCUS=1` | keep reading input when the window loses focus |
-| `USF_DRAWLOG=frame` | log every draw of that frame |
-| `USF_SHADER_DUMP=dir` | write the game's shaders (`tools/sm3_test.c` translates them) |
-| `USF_GPU=name` | prefer the Vulkan device whose name contains this |
-| `USF_NOVSYNC=1` | present without waiting for vblank (the game still paces itself at 60; use it for unattended runs) |
-| `USF_ASPECT=auto` | `auto` (window shape), `16:9`, `21:9`, `32:9` or a number: ultrawide Hor+ |
-| `USF_ASPECT_2D=stretch` | menus filling a wide screen (`stretch`) or at their proportions (`fit`) |
-| `USF_HEADLESS=1` | no window shown and no sound (unattended tests) |
-| `USF_XAUDIO2=1` | the game's sound through XAudio2 (work in progress) |
-| `USF_AUDIO_DUMP=dir` | write each audio source as raw float (`tools/audio_report.py`) |
-| `USF_DATA=dir` | our data folder (default `~/.local/share/usfiv-pc`: saves, settings, copies of files the game writes in its folder) |
-| `USF_TEXLOG=1` | log texture creation and the DDS files the game loads |
-| `USF_TEXDUMP=dir` | write every DDS the game loads to `dir` (keep it under `private/`) |
-| `USF_TEXDBG=WxH` | with `USF_DRAWLOG` and `USF_SHOT_DIR`: texture 0 of that size as the game's memory and the GPU hold it |
-
-## Sister projects
-
-[UltraStreetFighterIVRecomp](https://github.com/BelmanteGu/UltraStreetFighterIVRecomp) (Xbox 360 build, native on
-Android), [CastlevaniaPCRecomp](https://github.com/BelmanteGu/CastlevaniaPCRecomp) (the x86 PC -> arm64 lifter this
-project starts from).
+- [SDL](https://libsdl.org/), [Vulkan](https://www.vulkan.org/), [shaderc/glslang](https://github.com/google/shaderc),
+  [FFmpeg](https://ffmpeg.org/), [Capstone](https://www.capstone-engine.org/), [pefile](https://github.com/erocarrera/pefile)
+- Method and renderer ideas from the Xbox 360 port, [UltraStreetFighterIVRecomp](https://github.com/BelmanteGu/UltraStreetFighterIVRecomp),
+  and the x86 lifter of [CastlevaniaPCRecomp](https://github.com/BelmanteGu/CastlevaniaPCRecomp)
+- And Street Fighter IV by Capcom and Dimps. Go buy it if you haven't.

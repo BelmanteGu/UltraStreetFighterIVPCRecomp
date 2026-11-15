@@ -8,6 +8,19 @@
  * the presenter. movie_stop() ends everything (the game's Stop, or a skip).
  * What it does not do: seeking, pause, more than one movie at a time.
  */
+#ifdef USF_NO_FFMPEG                       /* builds without FFmpeg (Android for now): every movie ends at once */
+#include "movie.h"
+int movie_add(const char *p) { (void)p; return -1; }
+void movie_run(void) {}
+void movie_stop(void) {}
+int movie_active(void) { return 0; }
+int movie_loaded(void) { return 0; }
+int movie_finished(void) { return 1; }
+int64_t movie_duration(void) { return 1; }
+int64_t movie_position(void) { return 1; }
+void movie_set_volume(int v) { (void)v; }
+int movie_frame(uint8_t *d, int a, int b, int *w, int *h, unsigned *s) { (void)d; (void)a; (void)b; (void)w; (void)h; (void)s; return 0; }
+#else
 #include <SDL3/SDL.h>
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
@@ -218,3 +231,4 @@ int movie_frame(uint8_t *dst, int max_w, int max_h, int *w, int *h, unsigned *se
     pthread_mutex_unlock(&fmu);
     return ok;
 }
+#endif

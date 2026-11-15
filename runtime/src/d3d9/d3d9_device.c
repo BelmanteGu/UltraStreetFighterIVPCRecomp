@@ -36,13 +36,20 @@ static uint32_t GetAdapterIdentifier(CPU *c, uint32_t a) {
     W32(p + 1096, 1);
     return 0;
 }
-static const uint32_t modes[][2] = {{640, 480}, {800, 600}, {1024, 768}, {1280, 720}, {1280, 1024}, {1366, 768},
+static uint32_t modes[][2] = {{640, 480}, {800, 600}, {1024, 768}, {1280, 720}, {1280, 1024}, {1366, 768},
                                     {1600, 900}, {1920, 1080}, {2560, 1440}, {3840, 2160},
-                                    {1920, 800}, {2560, 1080}, {3440, 1440}, {3840, 1600}, {5120, 1440}};   /* 21:9, 32:9 */
-#define NMODES 15
-static uint32_t GetAdapterModeCount(CPU *c, uint32_t a) { (void)c; (void)a; return NMODES; }
+                                    {1920, 800}, {2560, 1080}, {3440, 1440}, {3840, 1600}, {5120, 1440},   /* 21:9, 32:9 */
+                                    {0, 0}};                         /* the screen's shape (USF_AUTO_RES), filled at first use */
+#define NMODES (modes[15][0] ? 16 : 15)
+static void auto_mode(void) {
+    int usf_auto_resolution(uint32_t *w, uint32_t *h);
+    static int done;
+    if (!done) { done = 1; usf_auto_resolution(&modes[15][0], &modes[15][1]); }
+}
+static uint32_t GetAdapterModeCount(CPU *c, uint32_t a) { (void)c; (void)a; auto_mode(); return NMODES; }
 static uint32_t EnumAdapterModes(CPU *c, uint32_t a) {
     (void)c;
+    auto_mode();
     if (ARG(3) >= NMODES) return BAD;
     W32(ARG(4), modes[ARG(3)][0]); W32(ARG(4) + 4, modes[ARG(3)][1]); W32(ARG(4) + 8, 60); W32(ARG(4) + 12, 22);
     return 0;

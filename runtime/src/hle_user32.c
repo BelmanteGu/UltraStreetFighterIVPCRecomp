@@ -55,6 +55,23 @@ static void sdl_init(void) {
     sdl_ready = 1;
 }
 
+/* USF_AUTO_RES (always on Android): the game's resolution follows the screen's shape at 720 lines (a 19.5:9 phone:
+ * 1560x720), so the picture fills the screen and the ultrawide code gives the extra width. 0 if not asked. */
+int usf_auto_resolution(uint32_t *w, uint32_t *h);
+int usf_auto_resolution(uint32_t *w, uint32_t *h) {
+#ifndef __ANDROID__
+    if (!getenv("USF_AUTO_RES")) return 0;
+#endif
+    sdl_init();
+    const SDL_DisplayMode *m = SDL_GetDesktopDisplayMode(SDL_GetPrimaryDisplay());
+    if (!m || m->w <= 0 || m->h <= 0) return 0;
+    uint32_t dw = (uint32_t)(m->w > m->h ? m->w : m->h), dh = (uint32_t)(m->w > m->h ? m->h : m->w);   /* landscape */
+    *h = 720;
+    *w = (uint32_t)((uint64_t)720 * dw / dh + 7) & ~7u;
+    if (*w < 1280) *w = 1280;
+    return 1;
+}
+
 uint32_t u32_CreateWindowExW(CPU *c, uint32_t a) {
     char cls[128], title[256];
     if (ARG(1) < 0x10000u) snprintf(cls, sizeof cls, "#%u", ARG(1)); else w2utf8(ARG(1), cls, sizeof cls);

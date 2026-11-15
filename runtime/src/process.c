@@ -21,8 +21,8 @@
 
 uint8_t *usf_mem;
 char g_game_dir[1024];
-char g_data_dir[1024];
-int g_headless;                                               /* USF_HEADLESS=1: no window shown, no sound */                                        /* USF_DATA, or ~/.local/share/usfiv-pc */
+char g_data_dir[1024];                                        /* USF_DATA, or ~/.local/share/usfiv-pc */
+int g_headless;                                               /* USF_HEADLESS=1: no window shown, no sound */
 static uint32_t g_peb, g_cmdline_a, g_cmdline_w;
 static pthread_mutex_t tls_lock = PTHREAD_MUTEX_INITIALIZER;
 static uint8_t tls_used[64];
@@ -339,10 +339,15 @@ static void build_peb(void) {
     utf8_to_w(cl, g_cmdline_w, 256);
 }
 
+#ifdef __ANDROID__
+#include <SDL3/SDL_main.h>      /* main becomes SDL_main, called by SDLActivity: argv = game folder, data folder */
+#endif
+
 int main(int argc, char **argv) {
     g_headless = getenv("USF_HEADLESS") != NULL;
     if (g_headless) setenv("SDL_AUDIO_DRIVER", "dummy", 1);   /* sound is mixed (and can be dumped) but not played */
     const char *data = getenv("USF_DATA");
+    if (!data && argc > 2) data = argv[2];
     if (data) snprintf(g_data_dir, sizeof g_data_dir, "%s", data);
     else snprintf(g_data_dir, sizeof g_data_dir, "%s/.local/share/usfiv-pc", getenv("HOME"));
     mkdir(g_data_dir, 0755);
