@@ -13,11 +13,15 @@ screenshots.
   set by `t0`, so `t0` was never read from the interpolated input (left undefined: per-pixel garbage on NVIDIA).
   One character in `sm3.c` (`=` -> `|=`); all 662 game shaders still translate and validate.
 - Fixed by it: every intro/win line, the arcade texts, the character-select portrait, the noise in Small Airfield's
-  sky, and parts of hit effects. New full stage sweep: 28/28 play with no stop, **27 of 28 clean**
+  sky, and parts of hit effects. New full stage sweep: 28/28 play with no stop
   ([STAGES.md](STAGES.md)).
 - `TextureCaps` in the device caps no longer claims restrictions (POW2, SQUAREONLY, NONPOW2CONDITIONAL).
-- Still open: Cruise Ship Stern's HUD is tinted cyan (the HUD shader adds a colour that comes from the game's own
-  vertex data there); the save is not created.
+- Cruise Ship Stern's cyan HUD is the game's own look: the Xbox 360 build draws it the same way
+  (`media/m10-cruise-ship-x360-vs-pc.jpg`). **28 of 28 stages clean.**
+- The save works. "Any progress you make will not be saved" came from the unattended script: the cursor of "Create
+  new saved data?" starts on NO and the script pressed A. With YES the game writes its save through Steam Remote
+  Storage (our local files: `save.dat`, the replay slots, a list), and the next boot loads it and goes straight to
+  the main menu (`media/m10-save-loaded.jpg`). Found by tracing the save code with gdb breakpoints.
 - Screenshots: `media/m10-intro-text-before.jpg`, `media/m10-intro-text-after.jpg`, `media/m10-intro-text.jpg`,
   `media/m10-select-portrait.jpg`.
 

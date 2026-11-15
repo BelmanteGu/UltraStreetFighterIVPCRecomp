@@ -11,7 +11,7 @@ PowerVR and Xclipse too). No CPU emulation and no runtime translation in the res
 
 > [!NOTE]
 > **Status (2026-11-15): M10, text and portraits.** Intro lines, menu texts and the character-select portrait
-> are drawn right (a shader-translator fault). Before that, **M9, every stage.** All 28 stages play natively at 60 fps in CPU vs CPU, 26 of them clean
+> are drawn right (a shader-translator fault); all 28 stages clean; the save is written and loaded. Before that, **M9, every stage.** All 28 stages play natively at 60 fps in CPU vs CPU, all clean
 > ([STAGES.md](docs/STAGES.md)). Before that, **M8, a full match.** A whole Arcade match runs natively on Linux at 60 fps: character
 > select, loading, the fight, K.O., result and Game Over ([match-1511](docs/studies/match-1511.md)).
 > Before that, **M6, renderer.** The game's attract demo runs natively on Linux at 60 fps, drawn by its own

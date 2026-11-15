@@ -6,7 +6,7 @@ screenshots every 5 s of the fight. Same method as the Xbox 360 port's stage swe
 [tools/stage_sweep.sh](../tools/stage_sweep.sh) and [tools/stage_gallery.py](../tools/stage_gallery.py) (2026-11-15, after
 the shader-translator fix of M10).
 
-Status: **all 28 stages load and play with no stop at 60 fps; 27 of 28 look clean**, one shows a fault.
+Status: **all 28 stages load and play with no stop at 60 fps, and all 28 look clean.**
 fps = median per-second rate over the last 40 s of the run (three runs at once on one GPU); draws = most draws in
 one frame over the same time. Beautiful Bay (13) and Mad Gear Hideout (14) ran while a debugger session was also using
 the machine (54 and 56 fps median); alone they ran at 60 in the first sweep.
@@ -28,7 +28,7 @@ the machine (54 and 56 fps median); alone they ran at 60 in the first sweep.
 | 13 | South Asia | Beautiful Bay | 54 | 435 | ✅ clean |
 | 14 | North America | Mad Gear Hideout | 56 | 473 | ✅ clean |
 | 15 | East Asia | Old Temple | 59 | 318 | ✅ clean |
-| 16 | Europe | Cruise Ship Stern | 60 | 377 | ⚠️ the HUD (portraits, bars) is tinted cyan: the HUD shader adds a colour that comes from the game's own vertex data on this stage (cause not found yet) |
+| 16 | Europe | Cruise Ship Stern | 60 | 377 | ✅ clean (the HUD takes the stage's cyan light: the Xbox 360 build draws it the same way, [comparison](media/m10-cruise-ship-x360-vs-pc.jpg)) |
 | 17 | Europe | Historic Distillery | 60 | 458 | ✅ clean |
 | 18 | East Asia | Deserted Temple | 60 | 365 | ✅ clean |
 | 19 | Europe | Blast Furnace | 60 | 408 | ✅ clean |
