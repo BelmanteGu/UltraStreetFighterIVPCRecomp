@@ -153,10 +153,13 @@ static void *engine_main(void *arg) {
         /* the mix */
         memset(out, 0, sizeof out);
         pthread_mutex_lock(&mu);
+        /* the first mastering voice is the output (CRI's); the game makes a second one (11 kHz, voice chat) and
+         * mutes it: that must not mute everything */
         float master = 1.0f;
+        int have_master = 0;
         for (int i = 0; i < MAXV; i++) {
             if (!voices[i].used) continue;
-            if (voices[i].kind == 2) master = voices[i].volume;
+            if (voices[i].kind == 2 && !have_master) { master = voices[i].volume; have_master = 1; }
             if (voices[i].kind == 0 && voices[i].running) mix_voice(&voices[i], out, PASS);
         }
         for (int i = 0; i < MAXV; i++)
@@ -164,7 +167,11 @@ static void *engine_main(void *arg) {
         ev(engine_cb, 1, 0, 0);                                                            /* OnProcessingPassEnd */
         pthread_mutex_unlock(&mu);
         deliver(engine_cpu);
-        for (int i = 0; i < 2 * PASS; i++) { float s = out[i] * master; out[i] = s > 1 ? 1 : s < -1 ? -1 : s; }
+        for (int i = 0; i < 2 * PASS; i++) {           /* soft limiter: the 5.1 down-mix goes past full scale */
+            float s = out[i] * master, a = s < 0 ? -s : s;
+            if (a > 0.8f) a = 0.8f + 0.2f * tanhf((a - 0.8f) / 0.2f);
+            out[i] = s < 0 ? -a : a;
+        }
         audio_dump(AUDIO_GAME, out, PASS);
         if (getenv("USF_XAUDIO2_LOG")) {                                                  /* every 5 s */
             static int pass_n;
@@ -398,7 +405,7 @@ static const uint8_t n_v[29] = {2, 2, 2, 3, 3, 3, 5, 4, 3, 2, 4, 3, 3, 2, 4, 3, 
 uint32_t xaudio2_create(uint32_t clsid, uint32_t out);
 uint32_t xaudio2_create(uint32_t clsid, uint32_t out) {
     if (R32(clsid) != 0x5a508685u && R32(clsid) != 0xdb05ea35u) return 0x80040154u;   /* XAudio2 2.7 (and debug) */
-    if (!getenv("USF_XAUDIO2")) return 0x80040154u;      /* off by default until the exit during the opening is found */
+    if (getenv("USF_XAUDIO2") && !strcmp(getenv("USF_XAUDIO2"), "0")) return 0x80040154u;   /* USF_XAUDIO2=0: no sound */
     if (!engine_obj) {
         engine_obj = obj_new_n("IXAudio2", 16, t_x2, n_x2, 16);
         vt_source = R32(obj_new_n("IXAudio2SourceVoice", 29, t_v, n_v, 16));

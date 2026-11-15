@@ -51,6 +51,7 @@ uint32_t u32_RegisterClassExW(CPU *c, uint32_t a) {
 static int sdl_ready;
 static void sdl_init(void) {
     if (sdl_ready) return;
+    SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");   /* phones: landscape only */
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD | SDL_INIT_AUDIO)) hle_fatal("SDL_Init: %s", SDL_GetError());
     sdl_ready = 1;
 }
