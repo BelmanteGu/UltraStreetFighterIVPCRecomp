@@ -10,7 +10,7 @@ IN=""
 for f in $(seq 700 150 1500); do IN="$IN$f-$((f+6)):S;"; done
 for f in $(seq 1600 150 30000); do IN="$IN$f-$((f+6)):A;"; done
 LAST=$((SECS * 60))
-USF_ALWAYS_FOCUS=1 USF_INPUT="$EXTRA$IN" USF_SHOT=$(seq -s, "$FIRST" "$STEP" "$LAST") USF_SHOT_DIR=$PWD/private/play \
+USF_NOVSYNC=1 USF_ALWAYS_FOCUS=1 USF_INPUT="$EXTRA$IN" USF_SHOT=$(seq -s, "$FIRST" "$STEP" "$LAST") USF_SHOT_DIR=$PWD/private/play \
   timeout -s KILL "$SECS" ./private/build/usfiv > private/play/run.log 2>&1
 grep -E "STOP|FATAL" -A3 private/play/run.log | head -6
 grep fps private/play/run.log | tail -3

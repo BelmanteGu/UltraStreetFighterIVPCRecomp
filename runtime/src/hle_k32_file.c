@@ -6,7 +6,10 @@
  * files on disk do not always agree in case. Files are host file descriptors behind handles; reads and writes are
  * synchronous (an OVERLAPPED read is done at its offset and its event is set). Also find-first/next, attributes,
  * directories, private profile (.ini) strings.
- * What it does not do: share modes, locking, or real asynchronous I/O.
+ * The game's folder is never written: a write inside it (the game appends to test\system.log, for one) goes to the
+ * same relative path under ~/.local/share/usfiv-pc/game/ (the original is copied there first), and later reads of
+ * that path see the copy.
+ * What it does not do: share modes, locking, real asynchronous I/O, or list the copies in find-first/next.
  */
 #define _GNU_SOURCE
 #include <dirent.h>
@@ -24,7 +27,7 @@
 typedef struct { int fd; char path[1024]; } File;
 
 static void user_root(char *out, size_t n) {
-    snprintf(out, n, "%s/.local/share/usfiv-pc/drive_c", getenv("HOME"));
+    snprintf(out, n, "%s/drive_c", g_data_dir);
 }
 
 static void mkdirs(const char *path) {
@@ -76,10 +79,42 @@ void host_path(const char *win, char *out, size_t n) {
     }
 }
 
-static void path_arg(uint32_t p, int wide, char *out, size_t n) {
-    char win[1024];
+/* The copy of a game-folder path under ~/.local/share/usfiv-pc/game/; 0 if `path` is not in the game folder. */
+static int overlay_of(const char *path, char *out, size_t n) {
+    size_t gl = strlen(g_game_dir);
+    if (strncmp(path, g_game_dir, gl) || (path[gl] && path[gl] != '/')) return 0;
+    snprintf(out, n, "%s/game%s", g_data_dir, path + gl);
+    return 1;
+}
+
+static void path_arg(uint32_t p, int wide, char *out, size_t n) {   /* for reading: the copy if there is one */
+    char win[1024], ov[1024];
+    struct stat st;
     if (wide) w2utf8(p, win, sizeof win); else snprintf(win, sizeof win, "%s", STR(p));
     host_path(win, out, n);
+    if (overlay_of(out, ov, sizeof ov) && !stat(ov, &st)) snprintf(out, n, "%s", ov);
+}
+
+/* For writing: game-folder paths become their copy (made from the original on first write); others are unchanged. */
+static void path_arg_w(uint32_t p, int wide, char *out, size_t n) {
+    char win[1024], ov[1024];
+    struct stat st;
+    if (wide) w2utf8(p, win, sizeof win); else snprintf(win, sizeof win, "%s", STR(p));
+    host_path(win, out, n);
+    if (!overlay_of(out, ov, sizeof ov)) return;
+    char dir[1024];
+    snprintf(dir, sizeof dir, "%s", ov);
+    char *sl = strrchr(dir, '/');
+    if (sl) { *sl = 0; mkdirs(dir); }
+    if (stat(ov, &st) && !stat(out, &st) && S_ISREG(st.st_mode)) {
+        FILE *src = fopen(out, "rb"), *dst = fopen(ov, "wb");
+        char buf[65536];
+        size_t k;
+        while (src && dst && (k = fread(buf, 1, sizeof buf, src)) > 0) fwrite(buf, 1, k, dst);
+        if (src) fclose(src);
+        if (dst) fclose(dst);
+    }
+    snprintf(out, n, "%s", ov);
 }
 
 static void set_errno_error(CPU *c) {
@@ -88,8 +123,9 @@ static void set_errno_error(CPU *c) {
 
 static uint32_t create_file(CPU *c, uint32_t a, int wide) {
     char path[1024];
-    path_arg(ARG(0), wide, path, sizeof path);
     uint32_t access = ARG(1), disp = ARG(4);
+    if ((access & 0x40000000u) || disp == 1 || disp == 2 || disp == 4 || disp == 5) path_arg_w(ARG(0), wide, path, sizeof path);
+    else path_arg(ARG(0), wide, path, sizeof path);
     int fl = (access & 0x40000000u) ? ((access & 0x80000000u) ? O_RDWR : O_WRONLY) : O_RDONLY;
     switch (disp) {
     case 1: fl |= O_CREAT | O_EXCL; break;
@@ -234,14 +270,14 @@ uint32_t k32_GetFileAttributesA(CPU *c, uint32_t a) {
 
 uint32_t k32_CreateDirectoryA(CPU *c, uint32_t a) {
     char path[1024];
-    path_arg(ARG(0), 0, path, sizeof path);
+    path_arg_w(ARG(0), 0, path, sizeof path);
     if (mkdir(path, 0755) && errno != EEXIST) { set_errno_error(c); return 0; }
     if (errno == EEXIST) { set_last_error(c, 183); return 0; }
     return 1;
 }
 uint32_t k32_CreateDirectoryW(CPU *c, uint32_t a) {
     char path[1024];
-    path_arg(ARG(0), 1, path, sizeof path);
+    path_arg_w(ARG(0), 1, path, sizeof path);
     errno = 0;
     if (mkdir(path, 0755)) { set_last_error(c, errno == EEXIST ? 183u : 3u); return 0; }
     return 1;
@@ -249,20 +285,20 @@ uint32_t k32_CreateDirectoryW(CPU *c, uint32_t a) {
 uint32_t x_SHCreateDirectoryExA(CPU *c, uint32_t a) {
     (void)c;
     char path[1024];
-    path_arg(ARG(1), 0, path, sizeof path);
+    path_arg_w(ARG(1), 0, path, sizeof path);
     mkdirs(path);
     return 0;
 }
 uint32_t k32_DeleteFileA(CPU *c, uint32_t a) {
     char path[1024];
-    path_arg(ARG(0), 0, path, sizeof path);
+    path_arg_w(ARG(0), 0, path, sizeof path);
     if (unlink(path)) { set_errno_error(c); return 0; }
     return 1;
 }
 uint32_t k32_MoveFileA(CPU *c, uint32_t a) {
     char p1[1024], p2[1024];
-    path_arg(ARG(0), 0, p1, sizeof p1);
-    path_arg(ARG(1), 0, p2, sizeof p2);
+    path_arg_w(ARG(0), 0, p1, sizeof p1);
+    path_arg_w(ARG(1), 0, p2, sizeof p2);
     if (rename(p1, p2)) { set_errno_error(c); return 0; }
     return 1;
 }
@@ -416,7 +452,7 @@ uint32_t k32_GetPrivateProfileStringA(CPU *c, uint32_t a) {
 uint32_t k32_WritePrivateProfileStringA(CPU *c, uint32_t a) {
     (void)c;
     char path[1024], line[1024], sect[256] = "";
-    path_arg(ARG(3), 0, path, sizeof path);
+    path_arg_w(ARG(3), 0, path, sizeof path);
     const char *ws = STR(ARG(0)), *wk = ARG(1) ? STR(ARG(1)) : NULL, *wv = ARG(2) ? STR(ARG(2)) : NULL;
     static char out[1 << 16];
     size_t o = 0;

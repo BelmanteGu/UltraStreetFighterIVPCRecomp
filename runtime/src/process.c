@@ -10,6 +10,7 @@
 #include <pthread.h>
 #include <stdarg.h>
 #include <stdlib.h>
+#include <sys/stat.h>
 #include <string.h>
 #include <strings.h>
 #include <time.h>
@@ -20,6 +21,7 @@
 
 uint8_t *usf_mem;
 char g_game_dir[1024];
+char g_data_dir[1024];                                        /* USF_DATA, or ~/.local/share/usfiv-pc */
 static uint32_t g_peb, g_cmdline_a, g_cmdline_w;
 static pthread_mutex_t tls_lock = PTHREAD_MUTEX_INITIALIZER;
 static uint8_t tls_used[64];
@@ -329,6 +331,10 @@ static void build_peb(void) {
 }
 
 int main(int argc, char **argv) {
+    const char *data = getenv("USF_DATA");
+    if (data) snprintf(g_data_dir, sizeof g_data_dir, "%s", data);
+    else snprintf(g_data_dir, sizeof g_data_dir, "%s/.local/share/usfiv-pc", getenv("HOME"));
+    mkdir(g_data_dir, 0755);
     const char *game = getenv("USFIV_GAME");
     snprintf(g_game_dir, sizeof g_game_dir, "%s",
              game ? game : (argc > 1 ? argv[1] : ""));

@@ -10,7 +10,8 @@ PowerVR and Xclipse too). No CPU emulation and no runtime translation in the res
 > **your own copy** of the game on Steam (the install is read in place; nothing is copied into this repository).
 
 > [!NOTE]
-> **Status (2026-11-15): M8, a full match.** A whole Arcade match runs natively on Linux at 60 fps: character
+> **Status (2026-11-15): M9, every stage.** All 28 stages play natively at 60 fps in CPU vs CPU, 26 of them clean
+> ([STAGES.md](docs/STAGES.md)). Before that, **M8, a full match.** A whole Arcade match runs natively on Linux at 60 fps: character
 > select, loading, the fight, K.O., result and Game Over ([match-1511](docs/studies/match-1511.md)).
 > Before that, **M6, renderer.** The game's attract demo runs natively on Linux at 60 fps, drawn by its own
 > shaders translated to SPIR-V on Vulkan 1.1 ([renderer-1511](docs/studies/renderer-1511.md)).
@@ -39,6 +40,7 @@ Xbox 360 port; what is new here is the x86-32 recompiler and the Windows runtime
 | [docs/PLAN.md](docs/PLAN.md) | The architecture, the milestones, the risks |
 | [docs/RULES.md](docs/RULES.md) | How this repository is kept (700-line files, docs, screenshots, private data) |
 | [docs/PROGRESS.md](docs/PROGRESS.md) | What was done and verified, by date |
+| [docs/STAGES.md](docs/STAGES.md) | Every stage played natively: status, fps, pictures |
 | [docs/studies/](docs/studies/) | One study per question, with the numbers |
 
 ## Studies
@@ -69,6 +71,8 @@ All read the game in place and write nothing into it. `private/` (gitignored) ho
 | [tools/difftest/difftest.py](tools/difftest/difftest.py) | Differential test: original x86 (native, 32-bit) vs lifted C, same inputs |
 | [runtime/build.sh](runtime/build.sh) | Builds the PC executable `private/build/usfiv` (runtime + lifted code) |
 | [tools/play_test.sh](tools/play_test.sh) | Unattended run with a scripted pad, screenshots and a contact sheet (`private/play/`) |
+| [tools/stage_sweep.sh](tools/stage_sweep.sh) | Every stage in CPU vs CPU, one run each, with screenshots (`private/sweep/`) |
+| [tools/stage_gallery.py](tools/stage_gallery.py) | The stage gallery for `docs/` from a sweep |
 | [tools/funcs/audit.py](tools/funcs/audit.py) | Counts places where a function is likely still missing |
 | [tools/term_shot.py](tools/term_shot.py) | Terminal-style JPEG of a tool's output, for `docs/media/` |
 | [tools/check_repo.py](tools/check_repo.py) | Checks the rules: files of at most 700 lines, no game content tracked |
@@ -105,7 +109,10 @@ through SDL3.
 | `USF_DRAWLOG=frame` | log every draw of that frame |
 | `USF_SHADER_DUMP=dir` | write the game's shaders (`tools/sm3_test.c` translates them) |
 | `USF_GPU=name` | prefer the Vulkan device whose name contains this |
-| `USF_NOVSYNC=1` | present without waiting for vblank |
+| `USF_NOVSYNC=1` | present without waiting for vblank (the game still paces itself at 60; use it for unattended runs) |
+| `USF_DATA=dir` | our data folder (default `~/.local/share/usfiv-pc`: saves, settings, copies of files the game writes in its folder) |
+| `USF_TEXLOG=1` | log texture creation and the DDS files the game loads |
+| `USF_TEXDUMP=dir` | write every DDS the game loads to `dir` (keep it under `private/`) |
 
 ## Sister projects
 

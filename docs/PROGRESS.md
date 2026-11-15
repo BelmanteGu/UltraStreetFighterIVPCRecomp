@@ -3,6 +3,27 @@
 Dated entries, newest first. Each entry says what was done, what was verified (and where) and links its study and
 screenshots.
 
+## 2026-11-15: M9, every stage tested; the title logo; the game folder is never written
+
+- Stage sweep like the Xbox 360 port's: `tools/stage_sweep.sh` plays every stage of the stage select in Versus -> CPU vs
+  CPU (the game's AI on both sides), one run per stage, with screenshots; `tools/stage_gallery.py` makes the gallery.
+  Verified on this PC (NVIDIA RTX 3050 laptop GPU, Vulkan): **all 28 stages load and play with no stop at 60 fps
+  (median), 26 of 28 clean**; Small Airfield shows a block of noise in the sky and Cruise Ship Stern a cyan wash over
+  everything including the HUD. Table and pictures: [STAGES.md](STAGES.md).
+- The game appends to `test\system.log` in its own folder (read whole file, add a line, write it back). Two fixes:
+  writes inside the game folder now go to `~/.local/share/usfiv-pc/game/` (the Steam install is never modified; the
+  `test` folder earlier runs had created there was removed), and `USF_DATA` gives each run its own data folder (three
+  parallel runs appending to the same log crashed in `memcpy` with a size of -1).
+- Title screen: the colour ULTRA STREET FIGHTER IV logo was missing. Scaleform decodes its images itself and sends them
+  as A8B8G8R8 into A8R8G8B8 textures with `D3DXLoadSurfaceFromMemory`, which only copied identical formats; it now
+  converts between the uncompressed formats and honours both rectangles. Also `UpdateSurface` and `ColorFill`.
+- Unattended runs use `USF_NOVSYNC=1` (the game paces itself at 60): with the window hidden the compositor holds the
+  vsync'd present and a run drops to 7-10 fps.
+- Open, found on the way: the intro lines are fragments of other letters (the Scaleform glyph cache packs new glyphs
+  over glyphs still in use: a lifted-code fault in its packer, to be found with the differential test); the
+  character-select portrait is loaded but never drawn; the save is still not created.
+- Screenshots: `media/m9-title-before.jpg`, `media/m9-title-logo.jpg`, `media/stages-sheet.jpg`, `media/stages/`.
+
 ## 2026-11-15: M8, a full Arcade match natively
 
 - Juri vs Ibuki on Solar Eclipse, from the title screen through character select, the arcade map, loading, both

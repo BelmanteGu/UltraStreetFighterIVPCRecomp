@@ -57,6 +57,7 @@ void heap_init(void);
 extern uint32_t g_last_error_tls;                             /* not used: last error lives in the TEB */
 uint32_t teb_of(CPU *c);
 void set_last_error(CPU *c, uint32_t e);
+extern char g_data_dir[1024];                                 /* our data: saves, settings, copies (USF_DATA) */
 extern char g_game_dir[1024];                                 /* the Steam folder, host path */
 extern int g_log;                                             /* USF_LOG=1: log every import call */
 void usf_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));

@@ -1,11 +1,12 @@
-/* The D3DX 9 functions the game imports: textures from DDS files in memory, surface loads, and (not yet) the
- * shader assembler.
+/* The D3DX 9 functions the game imports: textures from DDS files in memory and surface loads (the shader assembler
+ * is in d3dx9_asm.c).
  *
  * What it does: parses a DDS header (DXT1/3/5, the FourCC formats that are D3DFMT numbers, 8/16/32-bit RGB(A),
  * luminance, alpha), creates the texture or cube texture with the file's size, format and mip count, and copies every
- * level into guest memory. D3DXLoadSurfaceFromMemory copies when the formats match.
- * What it does not do: other image formats (PNG/JPG/TGA/BMP fail with D3DXERR_INVALIDDATA), format conversion or
- * resizing (the file's own format and size are used), D3DXAssembleShader (fails; the game's fallback is logged).
+ * level into guest memory. D3DXLoadSurfaceFromMemory copies a rectangle, converting between the uncompressed
+ * 8/16/24/32-bit formats (Scaleform sends its decoded images as A8B8G8R8 into A8R8G8B8 textures).
+ * What it does not do: other image formats (PNG/JPG/TGA/BMP fail with D3DXERR_INVALIDDATA), compressed-format conversion or
+ * resizing (the file's own format and size are used).
  */
 #include <stdlib.h>
 #include <string.h>
@@ -46,6 +47,8 @@ static uint32_t from_dds(uint32_t src, uint32_t size, uint32_t want_levels, uint
     uint32_t fmt = dds_format(h);
     if (!fmt || !width || !height) return D3DXERR_INVALIDDATA;
     if (!mips) mips = 1;
+    if (getenv("USF_TEXLOG")) fprintf(stderr, "DDS %ux%u mips %u fmt %u flags %x pitch %u bits %u size %u\n", width, height, mips, fmt, R32(h + 4), R32(h + 16),
+            R32(h + 72 + 12), size);
     uint32_t levels = mips;
     if (want_levels && want_levels < 0xFFFFFFF0u && want_levels < levels) levels = want_levels;
     int is_cube = (caps2 & 0x200u) != 0;
@@ -74,6 +77,16 @@ static uint32_t from_dds(uint32_t src, uint32_t size, uint32_t want_levels, uint
 /* (device, data, size, w, h, mips, usage, format, pool, filter, mipfilter, colorkey, info, palette, out) */
 uint32_t x_D3DXCreateTextureFromFileInMemoryEx(CPU *c, uint32_t a) {
     (void)c;
+    if (getenv("USF_TEXLOG")) fprintf(stderr, "D3DXCreateTextureFromFileInMemoryEx w %x h %x mips %x fmt %x pool %u filter %x mipfilter %x\n",
+                                      ARG(3), ARG(4), ARG(5), ARG(7), ARG(8), ARG(9), ARG(10));
+    const char *dump = getenv("USF_TEXDUMP");                       /* dir: keep every DDS the game loads (private/) */
+    if (dump && ARG(2) < (64u << 20)) {
+        char fn[600];
+        static unsigned n;
+        snprintf(fn, sizeof fn, "%s/%05u_%ux%u.dds", dump, n++, R32(ARG(1) + 16), R32(ARG(1) + 12));
+        FILE *f = fopen(fn, "wb");
+        if (f) { fwrite(HOST(ARG(1)), 1, ARG(2), f); fclose(f); }
+    }
     uint32_t r = from_dds(ARG(1), ARG(2), ARG(5), ARG(6), ARG(8), ARG(12), ARG(14), 0);
     if (r) usf_log("D3DXCreateTextureFromFileInMemoryEx: not a DDS we read (%08x...)\n", R32(ARG(1)));
     return r;
@@ -91,20 +104,76 @@ uint32_t x_D3DXCreateTextureFromFileExA(CPU *c, uint32_t a) {
     return D3DXERR_INVALIDDATA;
 }
 
-/* (dest surface, dest palette, dest rect, src memory, src format, src pitch, src palette, src rect, filter, key) */
+/* One pixel of an uncompressed D3D format to RGBA8 and back; 0 if the format is not handled. */
+static int px_get(uint32_t f, const uint8_t *p, uint8_t o[4]) {
+    uint32_t v;
+    switch (f) {
+    case 21: case 22: o[0] = p[2]; o[1] = p[1]; o[2] = p[0]; o[3] = f == 21 ? p[3] : 255; return 1;   /* A8R8G8B8, X8R8G8B8 */
+    case 32: case 33: o[0] = p[0]; o[1] = p[1]; o[2] = p[2]; o[3] = f == 32 ? p[3] : 255; return 1;   /* A8B8G8R8, X8B8G8R8 */
+    case 20: o[0] = p[2]; o[1] = p[1]; o[2] = p[0]; o[3] = 255; return 1;                            /* R8G8B8 */
+    case 28: o[0] = o[1] = o[2] = 0; o[3] = p[0]; return 1;                                         /* A8 */
+    case 50: o[0] = o[1] = o[2] = p[0]; o[3] = 255; return 1;                                       /* L8 */
+    case 51: o[0] = o[1] = o[2] = p[0]; o[3] = p[1]; return 1;                                      /* A8L8 */
+    case 23: v = p[0] | p[1] << 8; o[0] = (uint8_t)((v >> 11) * 255 / 31); o[1] = (uint8_t)((v >> 5 & 63) * 255 / 63);
+        o[2] = (uint8_t)((v & 31) * 255 / 31); o[3] = 255; return 1;                                  /* R5G6B5 */
+    case 25: v = p[0] | p[1] << 8; o[0] = (uint8_t)((v >> 10 & 31) * 255 / 31); o[1] = (uint8_t)((v >> 5 & 31) * 255 / 31);
+        o[2] = (uint8_t)((v & 31) * 255 / 31); o[3] = v >> 15 ? 255 : 0; return 1;                    /* A1R5G5B5 */
+    case 26: v = p[0] | p[1] << 8; o[0] = (uint8_t)((v >> 8 & 15) * 17); o[1] = (uint8_t)((v >> 4 & 15) * 17);
+        o[2] = (uint8_t)((v & 15) * 17); o[3] = (uint8_t)((v >> 12) * 17); return 1;                  /* A4R4G4B4 */
+    }
+    return 0;
+}
+static int px_put(uint32_t f, uint8_t *p, const uint8_t c[4]) {
+    uint32_t v;
+    switch (f) {
+    case 21: case 22: p[0] = c[2]; p[1] = c[1]; p[2] = c[0]; p[3] = f == 21 ? c[3] : 255; return 1;
+    case 32: case 33: p[0] = c[0]; p[1] = c[1]; p[2] = c[2]; p[3] = f == 32 ? c[3] : 255; return 1;
+    case 20: p[0] = c[2]; p[1] = c[1]; p[2] = c[0]; return 1;
+    case 28: p[0] = c[3]; return 1;
+    case 50: p[0] = (uint8_t)((c[0] * 77 + c[1] * 150 + c[2] * 29) >> 8); return 1;
+    case 51: p[0] = (uint8_t)((c[0] * 77 + c[1] * 150 + c[2] * 29) >> 8); p[1] = c[3]; return 1;
+    case 23: v = (uint32_t)(c[0] >> 3) << 11 | (uint32_t)(c[1] >> 2) << 5 | c[2] >> 3; break;
+    case 25: v = (uint32_t)(c[3] >= 128) << 15 | (uint32_t)(c[0] >> 3) << 10 | (uint32_t)(c[1] >> 3) << 5 | c[2] >> 3; break;
+    case 26: v = (uint32_t)(c[3] >> 4) << 12 | (uint32_t)(c[0] >> 4) << 8 | (uint32_t)(c[1] >> 4) << 4 | c[2] >> 4; break;
+    default: return 0;
+    }
+    p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8);
+    return 1;
+}
+
+/* (dest surface, dest palette, dest rect, src memory, src format, src pitch, src palette, src rect, filter, key)
+ * Copies the source rectangle to the destination rectangle's corner (no scaling); converts between the formats above. */
 uint32_t x_D3DXLoadSurfaceFromMemory(CPU *c, uint32_t a) {
     (void)c;
     D3DObj *d = d3d_obj(ARG(0));
     if (!d) return 0x8876086Cu;
-    uint32_t sfmt = ARG(4), spitch = ARG(5), rect = ARG(7);
-    uint32_t w = rect ? R32(rect + 8) - R32(rect) : d->width, h = rect ? R32(rect + 12) - R32(rect + 4) : d->height;
-    if (sfmt != d->format) {
-        usf_log("D3DXLoadSurfaceFromMemory: format %u -> %u not converted\n", sfmt, d->format);
-        return 0;
+    uint32_t sfmt = ARG(4), spitch = ARG(5), drect = ARG(2), rect = ARG(7);
+    uint32_t sx = rect ? R32(rect) : 0, sy = rect ? R32(rect + 4) : 0;
+    uint32_t w = rect ? R32(rect + 8) - sx : d->width, h = rect ? R32(rect + 12) - sy : d->height;
+    uint32_t dx = drect ? R32(drect) : 0, dy = drect ? R32(drect + 4) : 0;
+    if (dx + w > d->width) w = d->width > dx ? d->width - dx : 0;
+    if (dy + h > d->height) h = d->height > dy ? d->height - dy : 0;
+    uint32_t sbpp = d3d_format_bpp(sfmt) / 8, dbpp = d3d_format_bpp(d->format) / 8;
+    if (sfmt == d->format) {
+        int blk = d3d_format_block(sfmt);
+        uint32_t rows = blk ? (h + 3) / 4 : h, row = d3d_pitch(sfmt, w);
+        uint32_t soff = blk ? sy / 4 * spitch + d3d_pitch(sfmt, sx) : sy * spitch + sx * sbpp;
+        uint32_t doff = blk ? dy / 4 * d->pitch[0] + d3d_pitch(sfmt, dx) : dy * d->pitch[0] + dx * dbpp;
+        for (uint32_t y = 0; y < rows && doff + y * d->pitch[0] < d->size[0]; y++)
+            memcpy(HOST(d->mem[0][0] + doff + y * d->pitch[0]), HOST(ARG(3) + soff + y * spitch), row);
+    } else {
+        uint8_t px[4];
+        if (d3d_format_block(sfmt) || d3d_format_block(d->format) || !px_get(sfmt, (const uint8_t *)"\0\0\0\0", px) ||
+            !px_put(d->format, px, px)) {
+            usf_log("D3DXLoadSurfaceFromMemory: format %u -> %u not converted\n", sfmt, d->format);
+            return 0;
+        }
+        for (uint32_t y = 0; y < h; y++) {
+            const uint8_t *sp = HOST(ARG(3) + (sy + y) * spitch + sx * sbpp);
+            uint8_t *dp = HOST(d->mem[0][0] + (dy + y) * d->pitch[0] + dx * dbpp);
+            for (uint32_t x = 0; x < w; x++) { px_get(sfmt, sp + x * sbpp, px); px_put(d->format, dp + x * dbpp, px); }
+        }
     }
-    uint32_t rows = d3d_format_block(sfmt) ? (h + 3) / 4 : h, row = d3d_pitch(sfmt, w);
-    for (uint32_t y = 0; y < rows && y * d->pitch[0] < d->size[0]; y++)
-        memcpy(HOST(d->mem[0][0] + y * d->pitch[0]), HOST(ARG(3) + y * spitch), row);
     d->version++;
     D3DObj *p = d3d_obj(d->parent);
     if (p) p->version++;

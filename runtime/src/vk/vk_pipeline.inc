@@ -255,10 +255,20 @@ void r_draw(int indexed, uint32_t prim, uint32_t base_vertex, uint32_t min_index
         if (vs->info.sampler_type[s]) { bind_sampler(&wr[nw], &ii[nw], set, 18 + s, 12 + s, vs->info.sampler_type[s]); nw++; }
     uint32_t nverts = vcount(prim, count);
     if (getenv("USF_DRAWLOG") && g_dev.frames == (uint32_t)atoi(getenv("USF_DRAWLOG")))
-        fprintf(stderr, "draw rt %08x(%ux%u) ds %08x vs %u ps %u prim %u n %u idx %d blend %u %u/%u z %u/%u cull %u cw %x vp %u,%u %ux%u tex0 %08x\n",
+        fprintf(stderr, "draw rt %08x(%ux%u) ds %08x vs %u ps %u prim %u n %u idx %d blend %u %u/%u z %u/%u cull %u cw %x vp %u,%u %ux%u tex0 %08x fmt %u %ux%u usage %x\n",
                 g_dev.rt[0], cur.w, cur.h, g_dev.ds, R32(g_dev.vs + 8), R32(g_dev.ps + 8), prim, count, indexed, g_dev.rs[27],
                 g_dev.rs[19], g_dev.rs[20], g_dev.rs[7], g_dev.rs[14], g_dev.rs[22], g_dev.rs[168], g_dev.vp[0], g_dev.vp[1],
-                g_dev.vp[2], g_dev.vp[3], g_dev.tex[0]);
+                g_dev.vp[2], g_dev.vp[3], g_dev.tex[0], d3d_obj(g_dev.tex[0]) ? d3d_obj(g_dev.tex[0])->format : 0,
+                d3d_obj(g_dev.tex[0]) ? d3d_obj(g_dev.tex[0])->width : 0, d3d_obj(g_dev.tex[0]) ? d3d_obj(g_dev.tex[0])->height : 0,
+                d3d_obj(g_dev.tex[0]) ? d3d_obj(g_dev.tex[0])->usage : 0);
+    if (getenv("USF_DRAWLOG") && g_dev.frames == (uint32_t)atoi(getenv("USF_DRAWLOG")) && d3d_obj(g_dev.tex[0]) &&
+        d3d_obj(g_dev.tex[0])->format == 28 && getenv("USF_SHOT_DIR")) {                  /* A8 textures (glyph caches) as PGM in USF_SHOT_DIR */
+        D3DObj *t = d3d_obj(g_dev.tex[0]);
+        char fn[600];
+        snprintf(fn, sizeof fn, "%s/a8_%08x.pgm", getenv("USF_SHOT_DIR"), g_dev.tex[0]);
+        FILE *f = fopen(fn, "wb");
+        if (f) { fprintf(f, "P5 %u %u 255\n", t->width, t->height); fwrite(HOST(t->mem[0][0]), 1, t->size[0], f); fclose(f); }
+    }
     if (getenv("USF_DRAWLOG") && g_dev.frames == (uint32_t)atoi(getenv("USF_DRAWLOG")) && prim == 6) {
         D3DObj *rt = d3d_obj(g_dev.rt[0]), *tx = d3d_obj(g_dev.tex[0]);
         fprintf(stderr, "   backbuffer %08x rt kind %d parent %08x usage %x; tex kind %d usage %x fmt %u %ux%u; ps c2 %.3f %.3f %.3f %.3f c3 %.3f %.3f %.3f %.3f\n",

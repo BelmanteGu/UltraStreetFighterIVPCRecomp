@@ -114,7 +114,7 @@ static void rs_path(uint32_t name, char *out, size_t n) {
     char nm[256];
     snprintf(nm, sizeof nm, "%s", STR(name));
     for (char *q = nm; *q; q++) if (*q == '/' || *q == '\\') *q = '_';
-    snprintf(out, n, "%s/.local/share/usfiv-pc/remote", getenv("HOME"));
+    snprintf(out, n, "%s/remote", g_data_dir);
     mkdir(out, 0755);
     size_t l = strlen(out);
     snprintf(out + l, n - l, "/%s", nm);
@@ -168,7 +168,7 @@ static uint32_t rs_quota(CPU *c, uint32_t a) { (void)c; W32(ARG(0), 100u << 20);
 static uint32_t rs_count(CPU *c, uint32_t a) {
     (void)c; (void)a;
     char d[512];
-    snprintf(d, sizeof d, "%s/.local/share/usfiv-pc/remote", getenv("HOME"));
+    snprintf(d, sizeof d, "%s/remote", g_data_dir);
     DIR *dir = opendir(d);
     uint32_t n = 0;
     if (dir) { struct dirent *e; while ((e = readdir(dir))) if (e->d_name[0] != '.') n++; closedir(dir); }
@@ -179,7 +179,7 @@ static uint32_t rs_name_and_size(CPU *c, uint32_t a) {
     static uint32_t buf;
     if (!buf) buf = gmalloc(260);
     char d[512];
-    snprintf(d, sizeof d, "%s/.local/share/usfiv-pc/remote", getenv("HOME"));
+    snprintf(d, sizeof d, "%s/remote", g_data_dir);
     DIR *dir = opendir(d);
     uint32_t i = 0;
     W8(buf, 0);

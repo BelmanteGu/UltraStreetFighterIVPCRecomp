@@ -151,7 +151,11 @@ uint32_t d3d_create_texture(int kind, uint32_t w, uint32_t h, uint32_t levels, u
     gfree(out);
     return g;
 }
-static uint32_t CreateTexture(CPU *c, uint32_t a) { (void)c; return new_texture(OBJ_TEXTURE, ARG(1), ARG(2), 1, ARG(3), ARG(4), ARG(5), ARG(6), ARG(7)); }
+static uint32_t CreateTexture(CPU *c, uint32_t a) {
+    (void)c;
+    if (getenv("USF_TEXLOG")) fprintf(stderr, "CreateTexture %ux%u levels %u usage %x fmt %u pool %u (from %08x)\n", ARG(1), ARG(2), ARG(3), ARG(4), ARG(5), ARG(6), R32(a - 4));
+    return new_texture(OBJ_TEXTURE, ARG(1), ARG(2), 1, ARG(3), ARG(4), ARG(5), ARG(6), ARG(7));
+}
 static uint32_t CreateVolumeTexture(CPU *c, uint32_t a) { (void)c; return new_texture(OBJ_VOLUME, ARG(1), ARG(2), ARG(3), ARG(4), ARG(5), ARG(6), ARG(7), ARG(8)); }
 static uint32_t CreateCubeTexture(CPU *c, uint32_t a) { (void)c; return new_texture(OBJ_CUBE, ARG(1), ARG(1), 1, ARG(2), ARG(3), ARG(4), ARG(5), ARG(6)); }
 
@@ -311,6 +315,46 @@ static uint32_t GetRenderTargetData(CPU *c, uint32_t a) {
     if (s && d && s->size[0] == d->size[0]) memcpy(HOST(d->mem[0][0]), HOST(s->mem[0][0]), d->size[0]);
     return 0;
 }
+#define FOURCC_DXT1 0x31545844u
+/* UpdateSurface(src, srcRect, dst, dstPoint): a rectangle of a system-memory surface into a texture level. */
+static uint32_t UpdateSurface(CPU *c, uint32_t a) {
+    (void)c;
+    D3DObj *s = d3d_obj(ARG(1)), *d = d3d_obj(ARG(3));
+    if (!s || !d || s->format != d->format) return BAD;
+    static int once;
+    if (!once++) fprintf(stderr, "usf: UpdateSurface used (format %u)\n", s->format);
+    uint32_t x0 = 0, y0 = 0, x1 = s->width, y1 = s->height, dx = 0, dy = 0;
+    if (ARG(2)) { x0 = R32(ARG(2)); y0 = R32(ARG(2) + 4); x1 = R32(ARG(2) + 8); y1 = R32(ARG(2) + 12); }
+    if (ARG(4)) { dx = R32(ARG(4)); dy = R32(ARG(4) + 4); }
+    uint32_t blk = d3d_format_block(s->format) ? 4u : 1u;
+    uint32_t unit = blk == 4 ? (s->format == FOURCC_DXT1 ? 8u : 16u) : d3d_format_bpp(s->format) / 8;
+    uint32_t rows = (y1 - y0 + blk - 1) / blk, bytes = (x1 - x0 + blk - 1) / blk * unit;
+    for (uint32_t r = 0; r < rows; r++) {
+        uint32_t so = s->mem[0][0] + (y0 / blk + r) * s->pitch[0] + x0 / blk * unit;
+        uint32_t dof = d->mem[0][0] + (dy / blk + r) * d->pitch[0] + dx / blk * unit;
+        memmove(HOST(dof), HOST(so), bytes);
+    }
+    D3DObj *p = d3d_obj(d->parent);
+    d->version++;
+    if (p) p->version++;
+    return 0;
+}
+/* ColorFill(surface, rect, color): system-memory and texture surfaces filled in memory (32-bit formats). */
+static uint32_t ColorFill(CPU *c, uint32_t a) {
+    (void)c;
+    D3DObj *d = d3d_obj(ARG(1));
+    static int once;
+    if (!once++) fprintf(stderr, "usf: ColorFill used (format %u usage %x)\n", d ? d->format : 0, d ? d->usage : 0);
+    if (!d || (d->usage & 3u) || d3d_format_bpp(d->format) != 32) return 0;   /* render targets: not yet */
+    uint32_t x0 = 0, y0 = 0, x1 = d->width, y1 = d->height;
+    if (ARG(2)) { x0 = R32(ARG(2)); y0 = R32(ARG(2) + 4); x1 = R32(ARG(2) + 8); y1 = R32(ARG(2) + 12); }
+    for (uint32_t y = y0; y < y1; y++)
+        for (uint32_t x = x0; x < x1; x++) W32(d->mem[0][0] + y * d->pitch[0] + x * 4, ARG(3));
+    D3DObj *p = d3d_obj(d->parent);
+    d->version++;
+    if (p) p->version++;
+    return 0;
+}
 static uint32_t UpdateTexture(CPU *c, uint32_t a) {
     (void)c;
     D3DObj *s = d3d_obj(ARG(1)), *d = d3d_obj(ARG(2));
@@ -327,8 +371,8 @@ HleFn vt_device[119] = {
     qi, addref, release, TestCooperativeLevel, GetAvailableTextureMem, ok, GetDirect3D, DevGetDeviceCaps, GetDisplayMode,
     GetCreationParameters, ok, ok, ok, ok, GetSwapChain, GetNumberOfSwapChains, Reset, Present, GetBackBuffer,
     GetRasterStatus, ok, ok, ok, CreateTexture, CreateVolumeTexture, CreateCubeTexture, CreateVertexBuffer,
-    CreateIndexBuffer, CreateRenderTarget, CreateDepthStencilSurface, ok, UpdateTexture, GetRenderTargetData, ok,
-    StretchRect, ok, CreateOffscreenPlainSurface, SetRenderTarget, GetRenderTarget, SetDepthStencilSurface,
+    CreateIndexBuffer, CreateRenderTarget, CreateDepthStencilSurface, UpdateSurface, UpdateTexture, GetRenderTargetData, ok,
+    StretchRect, ColorFill, CreateOffscreenPlainSurface, SetRenderTarget, GetRenderTarget, SetDepthStencilSurface,
     GetDepthStencilSurface, ok, ok, Clear, ok, ok, ok, SetViewport, GetViewport, ok, ok, ok, ok, ok, ok, ok, ok,
     SetRenderState, GetRenderState, CreateStateBlock, ok, EndStateBlock, ok, ok, GetTexture, SetTexture, ok, ok,
     GetSamplerState, SetSamplerState, ValidateDevice, ok, ok, ok, ok, SetScissorRect, GetScissorRect, ok, ok, ok, ok,
