@@ -113,7 +113,7 @@ class Descent:
                         recent.pop(0)
                     m = ins.mnemonic
                     nxt = addr + ins.size
-                    if m in ("ret", "retn"):
+                    if m in ("ret", "retn", "repz ret", "rep ret", "repz retn"):   # `rep ret`: AMD branch hint form
                         f.returns = True
                         stop = True
                     elif m in ("retf", "iret", "iretd", "int1", "into", "in", "out", "insb", "insd", "outsb", "outsd"):
@@ -126,8 +126,8 @@ class Descent:
                         op = ins.operands[0]
                         if op.type == X.X86_OP_IMM:
                             t = op.imm & 0xFFFFFFFF
-                            if t != start and is_start(t):
-                                f.tails.add(t)
+                            if t != start and (is_start(t) or (img.in_text(t - 1) and img.u8(t - 1) == 0xCC)):
+                                f.tails.add(t)           # a known start, or code right after int3 padding: a tail call
                             elif img.in_text(t):
                                 work.append(t)
                         else:

@@ -86,10 +86,22 @@ class FuncLifter:
             tab = self.tables.get(a)
             target = o.read(op, 4)
             if tab is not None:
-                cases = " ".join("case %s: goto L_%08X;" % (hexu(t), t) for t in sorted(set(tab.targets))
-                                 if t in self.f.insns)
+                cases = " ".join("case %s: %s" % (hexu(t), self.goto(t)) for t in sorted(set(tab.targets))
+                                 if t in self.f.insns or t in self.starts)   # a target that is a start: tail call
                 return ["{ uint32_t t = %s; switch (t) { %s default: usf_unknown(c, t, \"switch target\"); } }"
                         % (target, cases)]
+            m_ = op.mem if op.type == X.X86_OP_MEM else None
+            if m_ is not None and m_.base == 0 and m_.index != 0 and m_.scale == 4 and \
+                    self.img.in_text(m_.disp & 0xFFFFFFFF):
+                # an unrecognised table in .text (e.g. a negative index): every code entry near it is a case,
+                # anything else goes through usf_icall
+                base = m_.disp & 0xFFFFFFFF
+                near = {self.img.u32(base + k) for k in range(-64, 260, 4)}
+                cases = " ".join("case %s: %s" % (hexu(t), self.goto(t)) for t in sorted(x for x in near if x is not None)
+                                 if t in self.f.insns or t in self.starts)
+                if cases:
+                    return ["{ uint32_t t = %s; switch (t) { %s default: %s usf_icall(c, t); return; } }"
+                            % (target, cases, SYNC)]
             return ["{ uint32_t t = %s; %s usf_icall(c, t); return; }" % (target, SYNC)]
         if m == "call":
             op = ops[0]
@@ -104,7 +116,7 @@ class FuncLifter:
                     return ["%s %s %s(c); %s%s" % (push, SYNC, fname(t), LOAD, after)]
                 return ["%s %s usf_icall(c, %s); %s%s" % (push, SYNC, hexu(t), LOAD, after)]
             return ["{ uint32_t t = %s; %s %s usf_icall(c, t); %s }" % (o.read(op, 4), push, SYNC, LOAD)]
-        if m in ("ret", "retn"):
+        if m in ("ret", "retn", "repz ret", "rep ret", "repz retn"):
             n = ops[0].imm if ops else 0
             return ["esp += %du; %s return;" % (4 + n, SYNC)]
         return None
@@ -133,7 +145,7 @@ class FuncLifter:
             if ins.address in targets:
                 body.append("L_%08X:" % ins.address)
             stmts = self.control(ins, o)
-            terminal = stmts is not None and ins.mnemonic in ("jmp", "ret", "retn")
+            terminal = stmts is not None and ins.mnemonic in ("jmp", "ret", "retn", "repz ret", "rep ret", "repz retn")
             if stmts is None:
                 for em in (emit_int, emit_x87, emit_sse):
                     stmts = em.emit(ins, o)
@@ -192,7 +204,7 @@ def main():
     cur = []
     for s in todo:
         i = bisect.bisect_right(nexts, s)
-        f = d.run(s, starts.__contains__, nexts[i] if i < len(nexts) else img.text_end)
+        f = d.run(s, starts.__contains__, img.text_end)   # stop only AT other starts: a jump over a false start stays inside
         try:
             cur.append(FuncLifter(img, md, f, starts, noreturn).lift())
             lifted += 1

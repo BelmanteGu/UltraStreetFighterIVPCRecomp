@@ -263,8 +263,11 @@ def emit(ins, o):
         return [o.write(ops[0], "__builtin_bswap32(%s)" % o.read(ops[0]))]
     if m in ("bt", "bts", "btr", "btc"):
         d, s = ops
-        if d.type == 3 and s.type == 1:
-            raise Unsupported(m + " memory with register bit offset")
+        if d.type == 3 and s.type == 1:                    # bit string: the offset can reach past the dword
+            new = {"bt": None, "bts": "v | (1u << (n & 7))", "btr": "v & ~(1u << (n & 7))", "btc": "v ^ (1u << (n & 7))"}[m]
+            return ["{ int32_t n = (int32_t)%s; uint32_t p = %s + (uint32_t)(n >> 3); uint32_t v = R8(p); "
+                    "fr = (fl_eflags(fk, fr, fa, fb) & ~EF_CF) | ((v >> (n & 7)) & 1u); fk = FK(FK_RAW, 4); %s }"
+                    % (o.read(s), o.addr(d), "W8(p, %s);" % new if new else "")]
         bit = "(%s & %du)" % (o.read(s, 1), d.size * 8 - 1)
         new = {"bt": None, "bts": "a | (1u << n)", "btr": "a & ~(1u << n)", "btc": "a ^ (1u << n)"}[m]
         wr = o.write(d, new) if new else ""
@@ -275,6 +278,21 @@ def emit(ins, o):
         fn = "__builtin_ctz(v)" if m == "bsf" else "(31 - __builtin_clz(v))"
         return ["{ uint32_t v = %s; if (v) { %s } fk = FK(FK_LOGIC, 4); fr = v; fa = fb = 0u; }" % (
             o.read(s), o.write(d, fn))]
+    if m in ("pushal", "pushad"):
+        return ["{ uint32_t t = esp; esp -= 32u; W32(esp + 28u, eax); W32(esp + 24u, ecx); W32(esp + 20u, edx); "
+                "W32(esp + 16u, ebx); W32(esp + 12u, t); W32(esp + 8u, ebp); W32(esp + 4u, esi); W32(esp, edi); }"]
+    if m in ("popal", "popad"):
+        return ["edi = R32(esp); esi = R32(esp + 4u); ebp = R32(esp + 8u); ebx = R32(esp + 16u); edx = R32(esp + 20u); "
+                "ecx = R32(esp + 24u); eax = R32(esp + 28u); esp += 32u;"]
+    if m in ("rcl", "rcr") and ops[0].size == 4:
+        d = ops[0]
+        cnt = "1u" if len(ops) == 1 else o.read(ops[1], 1)
+        step = ("{ uint32_t out = a >> 31; a = (a << 1) | cf; cf = out; }" if m == "rcl" else
+                "{ uint32_t out = a & 1u; a = (a >> 1) | (cf << 31); cf = out; }")
+        return ["{ uint32_t n = %s & 31u; if (n) { uint32_t a = %s, cf = %s; for (uint32_t i = 0; i < n; i++) %s "
+                "%s fr = (fl_eflags(fk, fr, fa, fb) & ~EF_CF) | cf; fk = FK(FK_RAW, 4); } }" % (cnt, o.read(d), CF, step, o.write(d, "a"))]
+    if m == "xlatb":
+        return [o.write_reg("al", "R8(ebx + (eax & 0xFFu))")]
     if m == "leave":
         return ["esp = ebp; ebp = R32(esp); esp += 4u;"]
     if m == "lahf":

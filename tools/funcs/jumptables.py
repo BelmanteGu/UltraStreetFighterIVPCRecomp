@@ -34,12 +34,15 @@ class Table:
 
 
 def _bound(recent, reg_names):
-    """N from the last `cmp R, N` on one of the index registers before the jump (entries = N + 1)."""
+    """N from the last `cmp R, N` (or `and R, 2^k-1`) on one of the index registers before the jump
+    (entries = N + 1)."""
     for ins in reversed(recent[:-1]):
         ops = ins.operands
-        if ins.mnemonic == "cmp" and len(ops) == 2 and ops[0].type == X.X86_OP_REG and ops[1].type == X.X86_OP_IMM:
-            if ins.reg_name(ops[0].reg) in reg_names:
-                return ops[1].imm & 0xFFFFFFFF
+        if ins.mnemonic in ("cmp", "and") and len(ops) == 2 and ops[0].type == X.X86_OP_REG and \
+                ops[1].type == X.X86_OP_IMM and ins.reg_name(ops[0].reg) in reg_names:
+            v = ops[1].imm & 0xFFFFFFFF
+            if ins.mnemonic == "cmp" or (v & (v + 1)) == 0:
+                return v
     return None
 
 
@@ -74,6 +77,8 @@ def find_table(img, recent):
             elif mm.index != 0 and mm.base == 0 and mm.scale == 1:
                 index_table, index_src = mm.disp & 0xFFFFFFFF, ins.reg_name(mm.index)
             break
+        if idx_reg in {ins.reg_name(r) for r in ins.regs_access()[1]}:
+            break                                        # the index was computed by something else: a direct table
 
     if index_table is not None:
         n = _bound(recent, _family(index_src))
@@ -94,11 +99,12 @@ def find_table(img, recent):
         v = img.u32(table + 4 * i)
         if v is None or not img.in_text(v):
             if t.bounded:
-                return None  # a bounded table with a non-code entry is not a table we understand
+                continue     # an entry the code can never select (e.g. index 0 of memcpy's alignment table)
             break
         targets.append(v)
     if not targets:
         return None
-    t.count = len(targets)
+    if not t.bounded:
+        t.count = len(targets)
     t.targets = targets
     return t

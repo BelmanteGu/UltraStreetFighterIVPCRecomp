@@ -3,6 +3,19 @@
 Dated entries, newest first. Each entry says what was done, what was verified (and where) and links its study and
 screenshots.
 
+## 2026-11-14: M5, runtime: the lifted game boots on the PC to its window and Direct3D 9 device
+
+- Differential test (`tools/difftest/`): the original code run natively in a 32-bit process against the lifted C;
+  95.0% -> 97.2% -> **99.37%** identical samples as lifter bugs were found and fixed. Study: [difftest-1411](studies/difftest-1411.md).
+- Runtime (`runtime/src/`): process, loader, dispatch, guest heap, kernel32 (memory, locale, time, sync, files),
+  user32 on SDL3, Steam offline layer, COM objects, Direct3D 9 (IDirect3D9, device, resources), Vulkan 1.1 presenter.
+- Lifter / analysis fixes found by running the game: switch cases that are tail calls, `pushal`/`popal`, `rcl`/`rcr`,
+  SSE2 integer forms, `bts` on memory, switch tables bounded by `and`, unrecognised tables as guarded switches,
+  call-site argument table (`tools/funcs/callsites.py`).
+- Verified on this PC: the game runs CRT start-up, WinMain, Steam, creates its window (`SSFIVAE`, 1280x720) and its
+  Direct3D 9 device on Vulkan. Nothing is drawn yet. Study: [runtime-1411](studies/runtime-1411.md).
+- Screenshot: `media/m4-difftest.jpg`.
+
 ## 2026-11-14: M4, x86-32 -> C lifter (first version)
 
 - Order decided: playable on the PC first (Linux, native Vulkan, our code), then the same code on Android. Generated

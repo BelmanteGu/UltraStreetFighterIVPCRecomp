@@ -207,6 +207,28 @@ def emit(ins, o):
             return ["for (int i = 0; i < 4; i++) %s.i[i] = %s.i[i] >> %d;" % (D, D, min(k, 31))]
         op = "<<" if m == "pslld" else ">>"
         return ["for (int i = 0; i < 4; i++) %s.u[i] = %s;" % (D, "0u" if k > 31 else "%s.u[i] %s %d" % (D, op, k))]
+    if m == "pmovmskb":
+        return [o.write(d, "({ XMM y = %s; uint32_t r = 0; for (int i = 0; i < 16; i++) r |= (uint32_t)(y.b[i] >> 7) << i; r; })"
+                % _x(o, s), 4)]
+    if m in ("pcmpeqb", "pcmpeqw", "pmaxsw", "pminsw", "pmaxub", "pminub", "paddw", "psubw", "paddb", "psubb"):
+        lane, n = ("b", 16) if m.endswith("b") else ("w", 8)
+        expr = {"pcmpeqb": "(x.b[i] == y.b[i]) ? 0xFF : 0", "pcmpeqw": "(x.w[i] == y.w[i]) ? 0xFFFF : 0",
+                "pmaxsw": "((int16_t)x.w[i] > (int16_t)y.w[i]) ? x.w[i] : y.w[i]",
+                "pminsw": "((int16_t)x.w[i] < (int16_t)y.w[i]) ? x.w[i] : y.w[i]",
+                "pmaxub": "(x.b[i] > y.b[i]) ? x.b[i] : y.b[i]", "pminub": "(x.b[i] < y.b[i]) ? x.b[i] : y.b[i]",
+                "paddw": "x.w[i] + y.w[i]", "psubw": "x.w[i] - y.w[i]", "paddb": "x.b[i] + y.b[i]",
+                "psubb": "x.b[i] - y.b[i]"}[m]
+        return ["{ XMM x = %s, y = %s; for (int i = 0; i < %d; i++) x.%s[i] = %s; %s = x; }" % (
+            D, _src128(o, s), n, lane, expr, D)]
+    if m in ("psllq", "psrlq", "pslld", "psrld", "psrad") and ops[1].type != 2:
+        cnt = "%s.q[0]" % _x(o, s) if _is_xmm(o, s) else "R64(%s)" % o.addr(s)
+        if m.endswith("q"):
+            op = "<<" if m == "psllq" else ">>"
+            return ["{ uint64_t k = %s; for (int i = 0; i < 2; i++) %s.q[i] = k > 63 ? 0 : %s.q[i] %s k; }" % (cnt, D, D, op)]
+        if m == "psrad":
+            return ["{ uint64_t k = %s; for (int i = 0; i < 4; i++) %s.i[i] = %s.i[i] >> (k > 31 ? 31 : k); }" % (cnt, D, D)]
+        op = "<<" if m == "pslld" else ">>"
+        return ["{ uint64_t k = %s; for (int i = 0; i < 4; i++) %s.u[i] = k > 31 ? 0 : %s.u[i] %s k; }" % (cnt, D, D, op)]
     if m == "movmskps":
         return [o.write(d, "((%s.u[0] >> 31) | ((%s.u[1] >> 31) << 1) | ((%s.u[2] >> 31) << 2) | ((%s.u[3] >> 31) << 3))"
                 % ((_x(o, s),) * 4), 4)]

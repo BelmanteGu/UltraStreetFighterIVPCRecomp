@@ -250,6 +250,11 @@ def main():
     disc.add_start(img.entry, "entry")
     for va in img.exports:
         disc.add_start(va, "export")
+    extra = os.path.join(a.out, "extra_starts.txt")   # starts reported by the runtime / difftest (indirect targets)
+    if os.path.exists(extra):
+        for line in open(extra):
+            if line.strip() and not line.startswith("#"):
+                disc.add_start(int(line.split()[0], 16), "call")
     print("round  explored  +pointer  +gap  +noreturn  functions  unclaimed")
     for r in range(a.max_rounds):
         disc.rejected.clear()        # a candidate rejected against a wrong neighbour gets another chance

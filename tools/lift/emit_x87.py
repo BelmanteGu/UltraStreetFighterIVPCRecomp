@@ -134,6 +134,8 @@ def emit(ins, o):
         return ["{ double v = X87R(ST(1) * log2(ST(0))); FPOP(); ST(0) = v; }"]
     if m == "fprem":
         return ["{ double q = trunc(ST(0) / ST(1)); ST(0) = ST(0) - q * ST(1); c->fpu_sw &= ~0x0400u; }"]
+    if m == "fprem1":
+        return ["{ ST(0) = remainder(ST(0), ST(1)); c->fpu_sw &= ~0x0400u; }"]
     if m == "fnstsw":
         if ops and ops[0].type == 1:
             return [o.write_reg("ax", "x87_status(c)")]

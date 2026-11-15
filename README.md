@@ -10,7 +10,10 @@ PowerVR and Xclipse too). No CPU emulation and no runtime translation in the res
 > **your own copy** of the game on Steam (the install is read in place; nothing is copied into this repository).
 
 > [!NOTE]
-> **Status (2026-11-14): M4, lifter.** 44,513 of 44,793 functions (99.37%) translated to C that compiles for x86-64
+> **Status (2026-11-14): M5, runtime.** The lifted game boots natively on Linux: CRT start-up, WinMain, Steam
+> (offline layer), its window and its Direct3D 9 device on Vulkan ([runtime-1411](docs/studies/runtime-1411.md)).
+> The lifted C matches the original x86 code on 99.37% of the differential-test samples
+> ([difftest-1411](docs/studies/difftest-1411.md)). Before that, **M4, lifter.** 44,513 of 44,793 functions (99.37%) translated to C that compiles for x86-64
 > and arm64 ([lifter-1411](docs/studies/lifter-1411.md)); not run yet. Before that, **M2, function discovery.** The executable is plain x86-32 code with no copy-protection wrapper,
 > a fixed image base and 425 Windows imports; its float math is mostly SSE ([analysis-1411](docs/studies/analysis-1411.md)).
 > A first function list has 44,793 functions covering 99.88% of `.text` with no undecodable path
@@ -39,6 +42,8 @@ Xbox 360 port; what is new here is the x86-32 recompiler and the Windows runtime
 | Study | Question | Answer in one line |
 |---|---|---|
 | [analysis-1411](docs/studies/analysis-1411.md) | What is in the Steam build and what does it need? | x86-32, fixed base, no wrapper, 425 imports, ~2 M instructions, mostly SSE math |
+| [runtime-1411](docs/studies/runtime-1411.md) | How far does the lifted game boot on the PC? | to its window and Direct3D 9 device on Vulkan |
+| [difftest-1411](docs/studies/difftest-1411.md) | Does the lifted C do what the x86 does? | 99.37% of samples identical to the original run natively |
 | [lifter-1411](docs/studies/lifter-1411.md) | Can every function become C for both targets? | 99.37% lifted, 112/112 files compile for x86-64 and arm64; not run yet |
 | [functions-1411](docs/studies/functions-1411.md) | Where does every function start and end? | 44,793 functions, 668 switch tables, 99.88% of `.text` classified, 0 undecodable paths |
 
@@ -54,6 +59,9 @@ All read the game in place and write nothing into it. `private/` (gitignored) ho
 | [tools/funcs/coverage_map.py](tools/funcs/coverage_map.py) | Picture of `.text`: code, switch tables, padding, unclaimed |
 | [tools/lift/lift.py](tools/lift/lift.py) | The lifter: every function to C (`private/lifted/`), with a census of what is not handled |
 | [tools/lift/build_check.sh](tools/lift/build_check.sh) | Compiles all lifted C for x86-64 and arm64 and counts errors |
+| [tools/funcs/callsites.py](tools/funcs/callsites.py) | Argument bytes pushed at every indirect call site (for the runtime's objects) |
+| [tools/difftest/difftest.py](tools/difftest/difftest.py) | Differential test: original x86 (native, 32-bit) vs lifted C, same inputs |
+| [runtime/build.sh](runtime/build.sh) | Builds the PC executable `private/build/usfiv` (runtime + lifted code) |
 | [tools/term_shot.py](tools/term_shot.py) | Terminal-style JPEG of a tool's output, for `docs/media/` |
 | [tools/check_repo.py](tools/check_repo.py) | Checks the rules: files of at most 700 lines, no game content tracked |
 
