@@ -260,11 +260,11 @@ static uint32_t vcount(uint32_t topo, uint32_t prims) {
     }
 }
 
-static uint32_t constants(int ps) {
+static uint32_t constants(int ps, uint32_t used) {          /* used: the constants the shader reads */
     uint32_t nc = ps ? 224 : 256, size = nc * 16 + 16 * 16 + 16 + 16 + (ps ? 0 : 256);
     uint8_t *p;
     uint32_t off = vk_ring_alloc(size, (uint32_t)vk.props.limits.minUniformBufferOffsetAlignment, (void **)&p);
-    memcpy(p, ps ? (void *)g_dev.psc : (void *)g_dev.vsc, nc * 16);
+    memcpy(p, ps ? (void *)g_dev.psc : (void *)g_dev.vsc, (used < nc ? used : nc) * 16);
     memcpy(p + nc * 16, ps ? (void *)g_dev.psi : (void *)g_dev.vsi, 256);
     uint32_t bits = 0;
     for (int i = 0; i < 16; i++) if ((ps ? g_dev.psb : g_dev.vsb)[i]) bits |= 1u << i;
@@ -314,7 +314,19 @@ static void bind_sampler(VkWriteDescriptorSet *w, VkDescriptorImageInfo *ii, VkD
     w->pImageInfo = ii;
 }
 
+VkBuffer vk_buf_get(D3DObj *o);
+double vk_render_ms;                                            /* time inside r_draw, for the fps line */
+static void r_draw_impl(int indexed, uint32_t prim, uint32_t base_vertex, uint32_t min_index, uint32_t num_vertices,
+            uint32_t start, uint32_t count, uint32_t up_data, uint32_t up_stride, uint32_t up_indices, uint32_t up_ifmt);
 void r_draw(int indexed, uint32_t prim, uint32_t base_vertex, uint32_t min_index, uint32_t num_vertices,
+            uint32_t start, uint32_t count, uint32_t up_data, uint32_t up_stride, uint32_t up_indices, uint32_t up_ifmt) {
+    struct timespec t0, t1;
+    clock_gettime(CLOCK_MONOTONIC, &t0);
+    r_draw_impl(indexed, prim, base_vertex, min_index, num_vertices, start, count, up_data, up_stride, up_indices, up_ifmt);
+    clock_gettime(CLOCK_MONOTONIC, &t1);
+    vk_render_ms += (t1.tv_sec - t0.tv_sec) * 1e3 + (t1.tv_nsec - t0.tv_nsec) / 1e6;
+}
+static void r_draw_impl(int indexed, uint32_t prim, uint32_t base_vertex, uint32_t min_index, uint32_t num_vertices,
             uint32_t start, uint32_t count, uint32_t up_data, uint32_t up_stride, uint32_t up_indices, uint32_t up_ifmt) {
     g_dev.draws++;
     if (!vk.dev || !count) return;
@@ -384,14 +396,16 @@ void r_draw(int indexed, uint32_t prim, uint32_t base_vertex, uint32_t min_index
         uint32_t stride = up_data ? up_stride : g_dev.stream_stride[s];
         strides[s] = stride ? stride : 1;
         uint32_t src;
+        uint32_t nw = vk.vtx_widen ? widen_count(decl, s) : 0;
         if (up_data) src = up_data + (indexed ? min_index : 0) * stride;
         else {
             D3DObj *vb = d3d_obj(g_dev.stream[s]);
             if (!vb) { skipped_bad++; return; }
             src = vb->mem[0][0] + g_dev.stream_off[s] + first * stride;
+            VkBuffer gb = nw ? VK_NULL_HANDLE : vk_buf_get(vb);          /* a static buffer: already on the GPU */
+            if (gb) { bufs[s] = gb; offs[s] = g_dev.stream_off[s] + (VkDeviceSize)first * stride; continue; }
         }
         uint8_t *dst;
-        uint32_t nw = vk.vtx_widen ? widen_count(decl, s) : 0;
         if (!nw) {
             uint32_t bytes = nv * stride + 16;
             offs[s] = vk_ring_alloc(bytes, 16, (void **)&dst);
@@ -437,7 +451,7 @@ void r_draw(int indexed, uint32_t prim, uint32_t base_vertex, uint32_t min_index
         }
         aspect_compute();
     }
-    uint32_t dyn[2] = {constants(0), constants(1)};
+    uint32_t dyn[2] = {constants(0, vs->info.const_count), constants(1, ps->info.const_count)};
     VkDescriptorBufferInfo bi[2] = {{vk.ring, 0, 256 * 16 + 288 + 256}, {vk.ring, 0, 224 * 16 + 288}};   /* VS: + vin[16] */
     for (int k = 0; k < 2; k++) {
         memset(&wr[nw], 0, sizeof wr[nw]);
@@ -462,10 +476,14 @@ void r_draw(int indexed, uint32_t prim, uint32_t base_vertex, uint32_t min_index
             i32 = ib->format == 102;
             isrc = ib->mem[0][0] + start * (i32 ? 4u : 2u);
         }
-        uint8_t *dst;
-        uint32_t ib_off = vk_ring_alloc(nverts * (i32 ? 4u : 2u), 16, (void **)&dst);
-        memcpy(dst, HOST(isrc), nverts * (i32 ? 4u : 2u));
-        vkCmdBindIndexBuffer(vk.cmd, vk.ring, ib_off, i32 ? VK_INDEX_TYPE_UINT32 : VK_INDEX_TYPE_UINT16);
+        VkBuffer gib = up_data ? VK_NULL_HANDLE : vk_buf_get(d3d_obj(g_dev.ib));
+        if (gib) vkCmdBindIndexBuffer(vk.cmd, gib, (VkDeviceSize)start * (i32 ? 4u : 2u), i32 ? VK_INDEX_TYPE_UINT32 : VK_INDEX_TYPE_UINT16);
+        else {
+            uint8_t *dst;
+            uint32_t ib_off = vk_ring_alloc(nverts * (i32 ? 4u : 2u), 16, (void **)&dst);
+            memcpy(dst, HOST(isrc), nverts * (i32 ? 4u : 2u));
+            vkCmdBindIndexBuffer(vk.cmd, vk.ring, ib_off, i32 ? VK_INDEX_TYPE_UINT32 : VK_INDEX_TYPE_UINT16);
+        }
         vkCmdDrawIndexed(vk.cmd, nverts, 1, 0, -(int32_t)min_index, 0);
     } else {
         vkCmdDraw(vk.cmd, nverts, 1, 0, 0);

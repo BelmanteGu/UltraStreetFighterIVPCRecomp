@@ -102,6 +102,7 @@ static int has_audio_track(void) {
 /* The picture file brings its own sound; a separate soundtrack (the game asks for movie_<lang>.wma) replaces it. */
 int movie_add(const char *path) {
     struct stat st;
+    if (getenv("USF_NO_MOVIES")) return -1;                 /* unattended tests: movies end at once */
     if (stat(path, &st)) return -1;
     size_t n = strlen(path);
     if (n > 4 && !strcasecmp(path + n - 4, ".wma"))                   /* a soundtrack replaces the .wmv's own sound */

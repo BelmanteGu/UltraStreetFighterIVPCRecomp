@@ -70,9 +70,9 @@ uint32_t x_XInputGetState(CPU *c, uint32_t a) {
     uint8_t lt = 0, rt = 0;
     int16_t lx = 0, ly = 0, rx = 0, ry = 0;
     int connected = 0;
-    /* player 1 (keyboard, touch, the first controller) plays through the DirectInput pad; XInput only shows the
-     * other controllers (XInput 0 = the second one...), so no device is seen twice */
-    SDL_Gamepad *g = idx < 3 ? pads[idx + 1] : NULL;
+    /* player 1 is XInput 0: the keyboard, the touch pad (it sends keys) and the first controller together; the other
+     * controllers are XInput 1-3. Nothing is also shown through DirectInput, so no key moves two players. */
+    SDL_Gamepad *g = pads[idx];
     if (g) {
         connected = 1;
         static const struct { SDL_GamepadButton s; uint16_t x; } map[] = {
@@ -89,7 +89,7 @@ uint32_t x_XInputGetState(CPU *c, uint32_t a) {
         lx = axis(g, SDL_GAMEPAD_AXIS_LEFTX, 0); ly = axis(g, SDL_GAMEPAD_AXIS_LEFTY, 1);
         rx = axis(g, SDL_GAMEPAD_AXIS_RIGHTX, 0); ry = axis(g, SDL_GAMEPAD_AXIS_RIGHTY, 1);
     }
-    if (0) {                                                   /* (the keyboard is player 1 on the DirectInput pad) */
+    if (idx == 0) {                                            /* the keyboard is player 1 */
         connected = 1;
         const bool *k = SDL_GetKeyboardState(NULL);
         if (k[SDL_SCANCODE_UP] || k[SDL_SCANCODE_W]) b |= 0x0001;

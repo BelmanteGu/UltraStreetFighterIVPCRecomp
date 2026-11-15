@@ -91,6 +91,8 @@ static void regname(Ctx *x, uint32_t p, const char *rel, char *o, size_t n) {
     case R_TEMP: snprintf(o, n, "r%u", r); break;
     case R_INPUT: snprintf(o, n, "v%u", r); break;
     case R_CONST:
+        if (rel) x->out->const_count = x->ps ? 224 : 256;
+        else if (!x->def_f[r] && r + 1 > x->out->const_count) x->out->const_count = r + 1;
         if (rel) snprintf(o, n, "K.c[clamp(%u + %s, 0, %d)]", r, rel, x->ps ? 223 : 255);
         else if (x->def_f[r]) snprintf(o, n, "cd%u", r);
         else snprintf(o, n, "K.c[%u]", r);

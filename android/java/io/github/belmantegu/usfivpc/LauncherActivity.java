@@ -147,6 +147,10 @@ public class LauncherActivity extends Activity {
         if (isGame(game)) {
             heading.setVisibility(View.GONE);                 /* the logo already names the game */
             add("Play", this::play, "Game: " + game + "\nYour own Steam copy, recompiled to run natively.");
+            String[] tm = {"Auto", "On", "Off"};
+            int t = prefs().getInt("touch", 0);
+            add("Touch controls: " + tm[t], () -> { prefs().edit().putInt("touch", (prefs().getInt("touch", 0) + 1) % 3).apply(); showMenu(); },
+                    "Auto: shown when no controller is connected. On: always. Off: never.\nThe game's own Options menu has the graphics settings (resolution, quality).");
             add("Change game files", this::pickFolder, "Select another copy of the game folder.");
             add("Import .zip", this::pickZip, "Extract a .zip of the game folder into the app (needs twice its size free).");
         } else {
@@ -260,6 +264,7 @@ public class LauncherActivity extends Activity {
         Intent i = new Intent(this, GameActivity.class);
         i.putExtra("game", gameDir());
         i.putExtra("data", dataDir().getPath());
+        i.putExtra("touch", prefs().getInt("touch", 0));
         startActivity(i);
     }
 

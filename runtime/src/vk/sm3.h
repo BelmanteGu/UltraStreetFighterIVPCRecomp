@@ -19,6 +19,7 @@ typedef struct {
     int major, minor;
     uint32_t sampler_type[16];         /* 2 = 2D, 3 = cube, 4 = volume (from dcl); 0 unused */
     uint32_t inputs_mask;              /* VS: attribute locations read */
+    uint32_t const_count;              /* float constants c0..c(n-1) read (all of them with relative addressing) */
     char *glsl;                        /* malloc'd */
     char error[160];
 } Sm3Shader;

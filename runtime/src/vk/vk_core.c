@@ -176,6 +176,8 @@ static void begin_frame(void) {
     double w0 = now_ms();
     vkWaitForFences(vk.dev, 1, &fences[f], VK_TRUE, UINT64_MAX);
     fence_wait_ms += now_ms() - w0;
+    extern void vk_buf_frame(void);
+    vk_buf_frame();
     vk.cmd = cmds[f];
     vk.dpool = dpools[f];
     vk.ring = rings[f];
@@ -464,9 +466,11 @@ static void fps_log(void) {
     if (t - t0 >= 2000.0) {
         uint32_t nf = g_dev.frames - f0 ? g_dev.frames - f0 : 1;
         double c = thread_cpu_ms();
-        fprintf(stderr, "usf: %.1f fps, %u draws/frame, ring %u KB | cpu %.1f ms/f, gpu wait %.1f ms/f, worst frame %.1f ms\n",
+        extern double vk_render_ms;
+        fprintf(stderr, "usf: %.1f fps, %u draws/frame, ring %u KB | cpu %.1f ms/f, draws %.2f ms/f, gpu wait %.1f ms/f, worst frame %.1f ms\n",
                 (g_dev.frames - f0) * 1000.0 / (t - t0), (g_dev.draws - d0) / nf, vk.ring_used >> 10,
-                (c - c0) / nf, fence_wait_ms / nf, worst);
+                (c - c0) / nf, vk_render_ms / nf, fence_wait_ms / nf, worst);
+        vk_render_ms = 0;
         t0 = t; f0 = g_dev.frames; d0 = g_dev.draws; c0 = c; fence_wait_ms = 0; worst = 0;
     }
 }

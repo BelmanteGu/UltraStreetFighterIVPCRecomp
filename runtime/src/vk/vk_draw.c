@@ -11,6 +11,7 @@
  */
 #include <shaderc/shaderc.h>
 #include <stdlib.h>
+#include <time.h>
 #include <string.h>
 
 #include "sm3.h"

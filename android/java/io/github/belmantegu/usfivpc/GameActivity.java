@@ -41,7 +41,9 @@ public class GameActivity extends SDLActivity implements InputManager.InputDevic
             InputDevice d = InputDevice.getDevice(id);
             if (d != null && !d.isVirtual() && (d.getSources() & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD) controller = true;
         }
-        if (pad != null) pad.setVisibility(controller ? android.view.View.GONE : android.view.View.VISIBLE);
+        int mode = getIntent().getIntExtra("touch", 0);                 /* 0 auto, 1 on, 2 off (the launcher) */
+        boolean show = mode == 1 || (mode == 0 && !controller);
+        if (pad != null) pad.setVisibility(show ? android.view.View.VISIBLE : android.view.View.GONE);
     }
 
     @Override public void onInputDeviceAdded(int id) { updatePad(); }

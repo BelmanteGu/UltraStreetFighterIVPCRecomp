@@ -58,8 +58,8 @@ static uint32_t kb_state(CPU *c, uint32_t a) {
     memset(HOST(p), 0, n);
     int nk = 0;
     const bool *k = SDL_GetKeyboardState(&nk);
-    /* keys that play player 1's pad (and the touch pad, which sends them) are left out: the game would take the
-     * keyboard as a second player and one key would move both */
+    /* the keys that play player 1 (XInput 0; the touch pad sends them too) are left out here: the game would take
+     * the keyboard as a second player */
     static const int pad_keys[] = {SDL_SCANCODE_UP, SDL_SCANCODE_DOWN, SDL_SCANCODE_LEFT, SDL_SCANCODE_RIGHT, SDL_SCANCODE_W,
         SDL_SCANCODE_A, SDL_SCANCODE_S, SDL_SCANCODE_D, SDL_SCANCODE_U, SDL_SCANCODE_I, SDL_SCANCODE_O, SDL_SCANCODE_J,
         SDL_SCANCODE_K, SDL_SCANCODE_L, SDL_SCANCODE_Q, SDL_SCANCODE_E, SDL_SCANCODE_RETURN, SDL_SCANCODE_BACKSPACE,
@@ -121,20 +121,7 @@ static uint32_t pad_state(CPU *c, uint32_t a) {
         up = SDL_GetGamepadButton(sdlpad, SDL_GAMEPAD_BUTTON_DPAD_UP); down = SDL_GetGamepadButton(sdlpad, SDL_GAMEPAD_BUTTON_DPAD_DOWN);
         left = SDL_GetGamepadButton(sdlpad, SDL_GAMEPAD_BUTTON_DPAD_LEFT); right = SDL_GetGamepadButton(sdlpad, SDL_GAMEPAD_BUTTON_DPAD_RIGHT);
     }
-    const bool *k = SDL_GetKeyboardState(NULL);
-    uint16_t sb = usf_scripted_buttons();
-    up |= k[SDL_SCANCODE_UP] || k[SDL_SCANCODE_W] || (sb & 1); down |= k[SDL_SCANCODE_DOWN] || k[SDL_SCANCODE_S] || (sb & 2);
-    left |= k[SDL_SCANCODE_LEFT] || k[SDL_SCANCODE_A] || (sb & 4); right |= k[SDL_SCANCODE_RIGHT] || k[SDL_SCANCODE_D] || (sb & 8);
-    btn[0] |= k[SDL_SCANCODE_J] || (sb & 0x1000) != 0;     /* A: LK */
-    btn[1] |= k[SDL_SCANCODE_K] || (sb & 0x2000) != 0;     /* B: MK */
-    btn[2] |= k[SDL_SCANCODE_U] || (sb & 0x4000) != 0;     /* X: LP */
-    btn[3] |= k[SDL_SCANCODE_I] || (sb & 0x8000) != 0;     /* Y: MP */
-    btn[4] |= k[SDL_SCANCODE_Q];                            /* LB */
-    btn[5] |= k[SDL_SCANCODE_O];                            /* RB: HP */
-    btn[6] |= k[SDL_SCANCODE_BACKSPACE] || k[SDL_SCANCODE_ESCAPE] || (sb & 0x20) != 0;
-    btn[7] |= k[SDL_SCANCODE_RETURN] || (sb & 0x10) != 0; /* Start */
-    if (k[SDL_SCANCODE_L]) z = -32768;                     /* RT: HK */
-    if (k[SDL_SCANCODE_E]) z = 32767;                      /* LT */
+    /* (the keyboard and the touch pad are player 1 on the keyboard device, not here) */
     int32_t v[6] = {scale(lx), scale(ly), scale(z), scale(rx), scale(ry), scale(0)};
     for (int i = 0; i < 6 && 4u * (uint32_t)i + 4 <= n; i++) W32(p + 4u * (uint32_t)i, (uint32_t)v[i]);
     int pov = -1;                                          /* hundredths of a degree, clockwise from up */
@@ -225,14 +212,16 @@ static uint32_t create_device(CPU *c, uint32_t a) {
 /* EnumDevices(type, callback, ref, flags): one game controller (DI8DEVCLASS_GAMECTRL 4), the keyboard (3) */
 static uint32_t enum_devices(CPU *c, uint32_t a) {
     uint32_t type = ARG(1), cb = ARG(2), ref = ARG(3);
-    if (type == 0 || type == 4 || type == 0x15) {
+    if (getenv("USF_DI_PAD") && (type == 0 || type == 4 || type == 0x15)) {   /* (controllers are XInput) */
         uint32_t inst = gcalloc(0x44C);                           /* DIDEVICEINSTANCEW */
         W32(inst, 0x44C);
         memcpy(HOST(inst + 4), PAD_GUID, 16);
         memcpy(HOST(inst + 20), PAD_GUID, 16);                 /* guidProduct: not an XInput VID/PID */
         W32(inst + 36, 0x0215);
-        utf8_to_w("Controller", inst + 40, 260);
-        utf8_to_w("Controller", inst + 560, 260);
+        /* a pad the game knows by name (it has a default layout for it): the first Start is taken without a save */
+        const char *pname = getenv("USF_PAD_NAME") ? getenv("USF_PAD_NAME") : "Controller";
+        utf8_to_w(pname, inst + 40, 260);
+        utf8_to_w(pname, inst + 560, 260);
         W16(inst + 1096, 1); W16(inst + 1098, 5);              /* HID usage page generic desktop, usage game pad */
         guest_call(c, cb, CONV_STDCALL, 2, inst, ref);
         gfree(inst);

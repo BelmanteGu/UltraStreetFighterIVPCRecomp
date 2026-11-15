@@ -3,6 +3,16 @@
 Dated entries, newest first. Each entry says what was done, what was verified (and where) and links its study and
 screenshots.
 
+## 2026-11-15: M13, renderer CPU cost down; player 1 on XInput with the game's Xbox hints
+
+- Measured on the PC first (fps line: cpu, draws, GPU wait, worst frame). Static vertex and index buffers live on the
+  GPU, and only the constants a shader reads are copied: upload ring 21 MB → 2-3 MB per frame, draw time 3.3 →
+  1.2-2.1 ms per frame in a fight. 28/28 stages again: same pictures, 60 fps one at a time.
+- Player 1 is XInput 0 only (keyboard + touch + first controller): no key moves two players, and the game shows its
+  Xbox button pictures. Touch buttons show their Xbox letter. Launcher: touch controls Auto / On / Off.
+- Tests skip movies (`USF_NO_MOVIES=1` in the scripts: they shift the menu timing).
+- Screenshots: `media/m13-xbox-hints.jpg`, `media/m13-stages-after-opt.jpg`.
+
 ## 2026-11-15: M12, Android on the Galaxy S23; game sound; single player-1 input
 
 - The same recompiled game runs on the S23 (Adreno 740): launcher, menus, fights, movies (FFmpeg for arm64), the

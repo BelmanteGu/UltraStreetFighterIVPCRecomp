@@ -50,6 +50,28 @@ On this CPU the frames fit in 16.7 ms; the resolution does not change anything (
 itself (its own limiter spins on `QueryPerformanceCounter` + `Sleep(0)`), so the CPU time reported there includes that
 wait.
 
+## Second round, measured on the PC (Intel UHD and RTX 3050)
+
+The fps line now also says how long the draws take (`draws ms/f`), so each change is measured on the PC before the phone:
+
+| Change | Upload ring per frame | Draw time per frame (fight, ~380 draws) |
+|---|---|---|
+| before | 21 MB | 3.3 ms |
+| static vertex / index buffers kept on the GPU (`vk_buf.c`) | 14 MB | 3.25 ms |
+| only the constants each shader reads are copied (`const_count` from the translator) | **2-3 MB** | **1.2-2.1 ms** |
+
+All 28 stages played again after these changes: same pictures, no stop, 60 fps when run one at a time
+([sheet](../media/m13-stages-after-opt.jpg)).
+
+## Input: one device for player 1, and the game's own Xbox button pictures
+
+Player 1 is XInput 0 only: the keyboard, the touch pad (it sends keys) and the first controller together. The keyboard
+device no longer reports those keys and no DirectInput pad is listed. Two results: a touch never moves two players,
+and the game shows its **Xbox button pictures** (A CONFIRM, B BACK, RB...) instead of "Button 3". The touch buttons
+show which Xbox button each attack is.
+
+![the game's hints with XInput](../media/m13-xbox-hints.jpg)
+
 ## Resolutions on the phone
 
 The game's own **RESOLUTION** option lists, besides the PC modes, the screen's shape at 540, 720, 900 and 1080 lines

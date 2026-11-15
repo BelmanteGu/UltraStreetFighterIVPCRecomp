@@ -11,10 +11,10 @@ FIRST=${1:-1}; LAST=${2:-28}; PAR=${3:-3}; SECS=${4:-175}
 
 menu() {   # title -> save dialogs -> main menu -> Versus -> CPU vs CPU -> settings -> both characters
   m=""
-  for f in $(seq 700 150 1500); do m="$m$f-$((f+6)):S;"; done
-  for f in 1600 1750 1900 2050; do m="$m$f-$((f+6)):A;"; done
+  for f in $(seq 700 150 1500); do m="$m$f-$((f+12)):S;"; done
+  for f in 1600 1750 1900 2050; do m="$m$f-$((f+12)):A;"; done
   m="${m}2200-2206:D;2300-2306:A;2500-2506:D;2560-2566:D;2650-2656:A;2850-2856:A;"
-  for f in $(seq 3050 200 4650); do m="$m$f-$((f+6)):A;"; done   # character, costume, ultra, handicap, x2
+  for f in $(seq 3050 200 4650); do m="$m$f-$((f+12)):A;"; done   # character, costume, ultra, handicap, x2
   echo "$m"
 }
 
@@ -33,7 +33,7 @@ one() {
   for kv in $(echo "${USF_SWEEP_INI:-}" | tr ';' ' '); do      # USF_SWEEP_INI="FrameRate=VARIABLE;VSync=OFF"
     sed -i "s/^${kv%%=*}=.*/$kv/" "$ini"
   done
-  USF_DATA="$PWD/$d.data" USF_HEADLESS=1 USF_NOVSYNC=1 USF_ALWAYS_FOCUS=1 USF_INPUT="$in" USF_SHOT="$shots" USF_SHOT_DIR="$PWD/$d" \
+  USF_DATA="$PWD/$d.data" USF_NO_MOVIES=1 USF_HEADLESS=1 USF_NOVSYNC=1 USF_ALWAYS_FOCUS=1 USF_INPUT="$in" USF_SHOT="$shots" USF_SHOT_DIR="$PWD/$d" \
     timeout -s KILL "$SECS" ./private/build/usfiv > "$d/run.log" 2>&1
   for p in "$d"/*.ppm; do                       # a picture cut short by the kill is dropped
     [ -f "$p" ] && { [ "$(stat -c %s "$p")" -ge 2764800 ] || rm -f "$p"; }   # (a 1280x720 picture or larger)

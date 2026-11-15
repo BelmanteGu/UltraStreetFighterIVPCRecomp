@@ -23,6 +23,10 @@ final class TouchPad extends View {
     private static final int[] ATTACK_KEYS = {KeyEvent.KEYCODE_U, KeyEvent.KEYCODE_I, KeyEvent.KEYCODE_O,
                                                KeyEvent.KEYCODE_J, KeyEvent.KEYCODE_K, KeyEvent.KEYCODE_L};
     private static final String[] ATTACK_NAMES = {"LP", "MP", "HP", "LK", "MK", "HK"};
+    /* the Xbox button each one is (the game's hints show Xbox buttons), with the controller's colours */
+    private static final String[] PAD_NAMES = {"X", "Y", "RB", "A", "B", "RT"};
+    private static final int[] PAD_COLORS = {Color.rgb(0x2E, 0x6D, 0xE0), Color.rgb(0xE8, 0xB4, 0x10), Color.rgb(0xB8, 0xBA, 0xC0),
+                                             Color.rgb(0x2E, 0xA0, 0x3C), Color.rgb(0xD0, 0x22, 0x22), Color.rgb(0xB8, 0xBA, 0xC0)};
     private static final int[] DIR_KEYS = {KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
                                             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT};
 
@@ -79,8 +83,15 @@ final class TouchPad extends View {
             String t = i < 6 ? ATTACK_NAMES[i] : i == 6 ? "START" : "BACK";
             float ts = label.getTextSize();
             if (small) label.setTextSize(ts * 0.6f);
-            c.drawText(t, bx[i], by[i] + label.getTextSize() * 0.35f, label);
+            c.drawText(t, bx[i], by[i] + (i < 6 ? -r * 0.08f : label.getTextSize() * 0.35f), label);
             if (small) label.setTextSize(ts);
+            if (i < 6) {                                       /* the Xbox button, small, under the name */
+                label.setTextSize(ts * 0.62f);
+                label.setColor(PAD_COLORS[i]);
+                c.drawText(PAD_NAMES[i], bx[i], by[i] + r * 0.55f, label);
+                label.setColor(Color.WHITE);
+                label.setTextSize(ts);
+            }
         }
     }
 
