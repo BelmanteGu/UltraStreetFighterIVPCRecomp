@@ -10,8 +10,12 @@ PowerVR and Xclipse too). No CPU emulation and no runtime translation in the res
 > **your own copy** of the game on Steam (the install is read in place; nothing is copied into this repository).
 
 > [!NOTE]
-> **Status (2026-11-14): M1, analysis.** The executable is plain x86-32 code with no copy-protection wrapper, a fixed
-> image base and 425 Windows imports; its float math is mostly SSE. See [docs/studies/analysis-1411.md](docs/studies/analysis-1411.md).
+> **Status (2026-11-14): M2, function discovery.** The executable is plain x86-32 code with no copy-protection wrapper,
+> a fixed image base and 425 Windows imports; its float math is mostly SSE ([analysis-1411](docs/studies/analysis-1411.md)).
+> A first function list has 44,793 functions covering 99.88% of `.text` with no undecodable path
+> ([functions-1411](docs/studies/functions-1411.md)).
+
+![.text coverage map](docs/media/m2-coverage-map.jpg)
 
 ## Why the PC build
 
@@ -34,6 +38,7 @@ Xbox 360 port; what is new here is the x86-32 recompiler and the Windows runtime
 | Study | Question | Answer in one line |
 |---|---|---|
 | [analysis-1411](docs/studies/analysis-1411.md) | What is in the Steam build and what does it need? | x86-32, fixed base, no wrapper, 425 imports, ~2 M instructions, mostly SSE math |
+| [functions-1411](docs/studies/functions-1411.md) | Where does every function start and end? | 44,793 functions, 668 switch tables, 99.88% of `.text` classified, 0 undecodable paths |
 
 ## Tools
 
@@ -43,6 +48,8 @@ All read the game in place and write nothing into it. `private/` (gitignored) ho
 |---|---|
 | [tools/pe_info.py](tools/pe_info.py) | PE facts: sections, base, imports, exports, PDB path, wrapper check, embedded libraries |
 | [tools/x86_census.py](tools/x86_census.py) | Instruction census of `.text`: x87/SSE, calls, jump tables |
+| [tools/funcs/discover.py](tools/funcs/discover.py) | Function discovery: seeds, recursive descent, switch tables, "never returns", settle pass; writes `private/analysis/functions.json` |
+| [tools/funcs/coverage_map.py](tools/funcs/coverage_map.py) | Picture of `.text`: code, switch tables, padding, unclaimed |
 | [tools/term_shot.py](tools/term_shot.py) | Terminal-style JPEG of a tool's output, for `docs/media/` |
 | [tools/check_repo.py](tools/check_repo.py) | Checks the rules: files of at most 700 lines, no game content tracked |
 
