@@ -10,7 +10,9 @@ PowerVR and Xclipse too). No CPU emulation and no runtime translation in the res
 > **your own copy** of the game on Steam (the install is read in place; nothing is copied into this repository).
 
 > [!NOTE]
-> **Status (2026-11-14): M5, runtime.** The lifted game boots natively on Linux: CRT start-up, WinMain, Steam
+> **Status (2026-11-15): M6, renderer.** The game's attract demo runs natively on Linux at 60 fps, drawn by its own
+> shaders translated to SPIR-V on Vulkan 1.1 ([renderer-1511](docs/studies/renderer-1511.md)).
+> Before that, **M5, runtime.** The lifted game boots natively on Linux: CRT start-up, WinMain, Steam
 > (offline layer), its window and its Direct3D 9 device on Vulkan ([runtime-1411](docs/studies/runtime-1411.md)).
 > The lifted C matches the original x86 code on 99.37% of the differential-test samples
 > ([difftest-1411](docs/studies/difftest-1411.md)). Before that, **M4, lifter.** 44,513 of 44,793 functions (99.37%) translated to C that compiles for x86-64
@@ -19,7 +21,7 @@ PowerVR and Xclipse too). No CPU emulation and no runtime translation in the res
 > A first function list has 44,793 functions covering 99.88% of `.text` with no undecodable path
 > ([functions-1411](docs/studies/functions-1411.md)).
 
-![.text coverage map](docs/media/m2-coverage-map.jpg)
+![attract demo, native](docs/media/m6-attract-demo.jpg)
 
 ## Why the PC build
 
@@ -42,6 +44,7 @@ Xbox 360 port; what is new here is the x86-32 recompiler and the Windows runtime
 | Study | Question | Answer in one line |
 |---|---|---|
 | [analysis-1411](docs/studies/analysis-1411.md) | What is in the Steam build and what does it need? | x86-32, fixed base, no wrapper, 425 imports, ~2 M instructions, mostly SSE math |
+| [renderer-1511](docs/studies/renderer-1511.md) | Can D3D9 be drawn natively on Vulkan 1.1? | yes: attract demo at 60 fps with the game's own shaders |
 | [runtime-1411](docs/studies/runtime-1411.md) | How far does the lifted game boot on the PC? | to its window and Direct3D 9 device on Vulkan |
 | [difftest-1411](docs/studies/difftest-1411.md) | Does the lifted C do what the x86 does? | 99.37% of samples identical to the original run natively |
 | [lifter-1411](docs/studies/lifter-1411.md) | Can every function become C for both targets? | 99.37% lifted, 112/112 files compile for x86-64 and arm64; not run yet |

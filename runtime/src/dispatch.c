@@ -76,13 +76,19 @@ int usf_thunk_call(CPU *c, uint32_t target) {
     return 1;
 }
 
-static void (*lookup(uint32_t a))(CPU *) {
-    unsigned lo = 0, hi = usf_table_count;
+static void (*find(const USFEntry *t, unsigned n, uint32_t a))(CPU *) {
+    unsigned lo = 0, hi = n;
     while (lo < hi) {
         unsigned mid = (lo + hi) / 2;
-        if (usf_table[mid].addr < a) lo = mid + 1; else hi = mid;
+        if (t[mid].addr < a) lo = mid + 1; else hi = mid;
     }
-    return lo < usf_table_count && usf_table[lo].addr == a ? usf_table[lo].fn : NULL;
+    return lo < n && t[lo].addr == a ? t[lo].fn : NULL;
+}
+
+static void (*lookup(uint32_t a))(CPU *) {
+    void (*fn)(CPU *) = find(usf_table, usf_table_count, a);
+    if (!fn && usf_table_cryptopp) fn = find(usf_table_cryptopp, usf_table_cryptopp_count, a);
+    return fn;
 }
 
 void usf_icall(CPU *c, uint32_t target) {
@@ -131,6 +137,11 @@ uint32_t guest_thiscall(CPU *c, uint32_t obj, uint32_t addr, int n, ...) {
 
 void usf_unknown(CPU *c, uint32_t at, const char *why) {
     fprintf(stderr, "\nusf: STOP at %08x: %s\n", at, why);
+    if (strstr(why, "no lifted function")) {               /* feed it back to function discovery */
+        const char *path = getenv("USF_EXTRA_STARTS");
+        FILE *f = fopen(path ? path : "/tmp/usfiv_extra_starts.txt", "a");
+        if (f) { fprintf(f, "%x  indirect target seen by the runtime\n", at); fclose(f); }
+    }
     fprintf(stderr, "  eax %08x ecx %08x edx %08x ebx %08x\n  esp %08x ebp %08x esi %08x edi %08x\n", c->eax, c->ecx,
             c->edx, c->ebx, c->esp, c->ebp, c->esi, c->edi);
     fprintf(stderr, "  stack:");
@@ -145,7 +156,7 @@ void usf_cpuid(CPU *c, uint32_t *a, uint32_t *b, uint32_t *cc, uint32_t *d) {
     uint32_t leaf = *a;
     *a = *b = *cc = *d = 0;
     if (leaf == 0) { *a = 1; *b = 0x756E6547; *d = 0x49656E69; *cc = 0x6C65746E; }      /* GenuineIntel */
-    else if (leaf == 1) { *a = 0x000306A9; *b = 0x00040800; *d = 0x078BFBFF; *cc = 0x00000201; }  /* SSE..SSSE3 */
+    else if (leaf == 1) { *a = 0x000306A9; *b = 0x00040800; *d = 0x078BFBFF; *cc = 0x00000001; }  /* SSE, SSE2, SSE3 */
     else if (leaf == 0x80000000u) { *a = 0x80000000u; }
 }
 

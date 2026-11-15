@@ -7,6 +7,7 @@
  * presents to the renderer. Method indices follow the Windows interfaces; every method pops what its call site pushed.
  * What it does not do: fixed-function lighting/transforms (recorded, not drawn), patches, software vertex processing.
  */
+#include <stdlib.h>
 #include <string.h>
 
 #include "d3d9.h"
@@ -143,6 +144,13 @@ static uint32_t new_texture(int kind, uint32_t w, uint32_t h, uint32_t d, uint32
     W32(out, g);
     return 0;
 }
+uint32_t d3d_create_texture(int kind, uint32_t w, uint32_t h, uint32_t levels, uint32_t usage, uint32_t fmt, uint32_t pool) {
+    uint32_t out = gmalloc(4);
+    new_texture(kind, w, h, 1, levels, usage, fmt, pool, out);
+    uint32_t g = R32(out);
+    gfree(out);
+    return g;
+}
 static uint32_t CreateTexture(CPU *c, uint32_t a) { (void)c; return new_texture(OBJ_TEXTURE, ARG(1), ARG(2), 1, ARG(3), ARG(4), ARG(5), ARG(6), ARG(7)); }
 static uint32_t CreateVolumeTexture(CPU *c, uint32_t a) { (void)c; return new_texture(OBJ_VOLUME, ARG(1), ARG(2), ARG(3), ARG(4), ARG(5), ARG(6), ARG(7), ARG(8)); }
 static uint32_t CreateCubeTexture(CPU *c, uint32_t a) { (void)c; return new_texture(OBJ_CUBE, ARG(1), ARG(1), 1, ARG(2), ARG(3), ARG(4), ARG(5), ARG(6)); }
@@ -184,6 +192,13 @@ static uint32_t new_code(int kind, uint32_t src, uint32_t out) {
     D3DObj *o;
     uint32_t g = d3d_new(kind, &o);
     o->code = copy_code(src, kind == OBJ_DECL, &o->code_size);
+    const char *dump = getenv("USF_SHADER_DUMP");             /* write the game's shaders for the translator tests */
+    if (dump && kind != OBJ_DECL) {
+        char path[512];
+        snprintf(path, sizeof path, "%s/%s_%05u.bin", dump, kind == OBJ_VS ? "vs" : "ps", R32(g + 8));
+        FILE *f = fopen(path, "wb");
+        if (f) { fwrite(HOST(o->code), 1, o->code_size, f); fclose(f); }
+    }
     W32(out, g);
     return 0;
 }
@@ -272,9 +287,14 @@ static uint32_t DrawIndexedPrimitiveUP(CPU *c, uint32_t a) {
 }
 
 /* surface copies: done on the CPU copies in guest memory when formats and sizes match */
+void vk_copy_surface(uint32_t src, uint32_t dst);
 static uint32_t StretchRect(CPU *c, uint32_t a) {
     (void)c;
     D3DObj *s = d3d_obj(ARG(1)), *d = d3d_obj(ARG(3));
+    if (s && d && ((s->usage & 3u) || ARG(1) == g_dev.backbuffer || (d->usage & 3u) || ARG(3) == g_dev.backbuffer)) {
+        vk_copy_surface(ARG(1), ARG(3));                    /* render targets live on the GPU */
+        return 0;
+    }
     if (s && d && s->format == d->format && s->width == d->width && s->height == d->height && !ARG(2) && !ARG(4)) {
         memcpy(HOST(d->mem[0][0]), HOST(s->mem[0][0]), d->size[0]);
         d->version++;

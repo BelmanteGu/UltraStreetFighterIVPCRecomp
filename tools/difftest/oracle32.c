@@ -12,6 +12,7 @@
 
 #include <asm/ldt.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/syscall.h>
@@ -47,6 +48,8 @@ void platform_init(void) {
 /* Globals the trampoline reads and writes with absolute addresses (non-PIE build). */
 uint32_t t_in[8], t_out[8], t_target, t_host_esp, t_sw, t_xin[32], t_xout[32];
 uint64_t t_st0;
+double t_st0_in;                 /* DIFFTEST_ST0: a value pushed on the x87 stack before the call (st(0) argument) */
+uint32_t t_has_st0_in;
 uint16_t t_cw = 0x027F, t_fs;
 
 void guest_call(void);
@@ -56,6 +59,7 @@ __asm__(
     "  movl %esp, t_host_esp\n"
     "  movw t_fs, %ax\n  movw %ax, %fs\n"
     "  fninit\n  fldcw t_cw\n"
+    "  cmpl $0, t_has_st0_in\n  je 2f\n  fldl t_st0_in\n2:\n"
     "  movups t_xin+0, %xmm0\n  movups t_xin+16, %xmm1\n  movups t_xin+32, %xmm2\n  movups t_xin+48, %xmm3\n"
     "  movups t_xin+64, %xmm4\n  movups t_xin+80, %xmm5\n  movups t_xin+96, %xmm6\n  movups t_xin+112, %xmm7\n"
     "  movl t_in+16, %esp\n"
@@ -81,6 +85,8 @@ void platform_run(uint32_t target, const GuestIn *in, GuestOut *out) {
     memcpy(t_xin, in->xmm, sizeof t_xin);
     t_target = target;
     t_fs = fs_sel;
+    const char *st = getenv("DIFFTEST_ST0");
+    if (st) { t_has_st0_in = 1; t_st0_in = atof(st); }
     guest_call();
     memcpy(out->r, t_out, sizeof t_out);
     memcpy(out->xmm, t_xout, sizeof t_xout);

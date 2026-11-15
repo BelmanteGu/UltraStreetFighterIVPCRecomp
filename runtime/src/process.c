@@ -27,6 +27,8 @@ static uint32_t next_tid = 0x100;
 
 extern uint32_t g_image_base, g_entry;
 int load_image(const char *path);
+int load_module(const char *path, const char *name, uint32_t *entry);
+uint32_t module_base(const char *name);
 uint32_t guest_call(CPU *c, uint32_t addr, int conv, int n, ...);
 void callsites_init(void);
 
@@ -226,6 +228,13 @@ uint32_t k32_SetLastError(CPU *c, uint32_t a) { set_last_error(c, ARG(0)); retur
 
 uint32_t k32_GetCommandLineA(CPU *c, uint32_t a) { (void)c; (void)a; return g_cmdline_a; }
 
+uint32_t k32_GetModuleHandleA(CPU *c, uint32_t a) {
+    (void)c;
+    if (!ARG(0)) return g_image_base;
+    uint32_t b = module_base(STR(ARG(0)));
+    return b ? b : 0x10000000u | (uint32_t)(strlen(STR(ARG(0))) * 0x101u & 0xFFFF);
+}
+
 uint32_t k32_GetModuleHandleW(CPU *c, uint32_t a) {
     (void)c;
     if (!ARG(0)) return g_image_base;
@@ -282,11 +291,17 @@ uint32_t k32_LoadLibraryW(CPU *c, uint32_t a) {
 }
 uint32_t k32_FreeLibrary(CPU *c, uint32_t a) { (void)c; (void)a; return 1; }
 
+/* the C runtime's operator new / delete (msvcr90.dll on Windows; Crypto++ asks for them by name) */
+static uint32_t op_new(CPU *c, uint32_t a) { (void)c; return gmalloc(ARG(0) ? ARG(0) : 1); }
+static uint32_t op_delete(CPU *c, uint32_t a) { (void)c; gfree(ARG(0)); return 0; }
+
 uint32_t k32_GetProcAddress(CPU *c, uint32_t a) {
     uint32_t h = ARG(0), p = ARG(1);
     char name[128];
     if (p < 0x10000u) snprintf(name, sizeof name, "#%u", p);
     else snprintf(name, sizeof name, "%s", STR(p));
+    if (!strcmp(name, "??2@YAPAXI@Z")) return usf_thunk_fn("operator new", op_new, 0, CONV_CDECL);
+    if (!strcmp(name, "??3@YAXPAX@Z")) return usf_thunk_fn("operator delete", op_delete, 0, CONV_CDECL);
     const char *dll = "*";
     if (h >= 0x60000000u && (h - 0x60000000u) / 0x10000u < nloaded) dll = loaded_names[(h - 0x60000000u) / 0x10000u];
     const HleImport *imp = hle_find(dll, name);
@@ -324,14 +339,28 @@ int main(int argc, char **argv) {
     if (usf_mem == MAP_FAILED) { perror("usf: reserve 4 GiB"); return 1; }
     mprotect(usf_mem, 0x10000, PROT_NONE);  /* null pointer accesses fault */
     heap_init();
-    callsites_init();                        /* before chdir: the table path is relative to the repository */
+    callsites_init();
+    if (!getenv("USF_EXTRA_STARTS")) {                       /* absolute path: the process changes directory */
+        static char es[1200];
+        if (getcwd(es, 1000)) { strcat(es, "/private/analysis/extra_starts.txt"); setenv("USF_EXTRA_STARTS", es, 0); }
+    }                        /* before chdir: the table path is relative to the repository */
     char exe[1200];
+    uint32_t dll_entry = 0;
+    extern const unsigned usf_table_cryptopp_count __attribute__((weak));
+    if (&usf_table_cryptopp_count) {                          /* the lifted Crypto++ DLL is linked in */
+        snprintf(exe, sizeof exe, "%s/cryptopp.dll", g_game_dir);
+        if (load_module(exe, "cryptopp.dll", &dll_entry)) { fprintf(stderr, "usf: cannot load %s\n", exe); return 1; }
+    }
     snprintf(exe, sizeof exe, "%s/SSFIV.exe", g_game_dir);
     if (load_image(exe)) { fprintf(stderr, "usf: cannot load %s\n", exe); return 1; }
     if (chdir(g_game_dir)) { perror("usf: chdir to the game folder"); return 1; }
     build_peb();
     CPU *c = cpu_alloc();
     cpu_on_new_stack(c, 0x400000u);
+    if (dll_entry) {                                          /* DllMain(hinst, DLL_PROCESS_ATTACH, NULL) */
+        uint32_t r = guest_call(c, dll_entry, CONV_STDCALL, 3, module_base("cryptopp.dll"), 1u, 0u);
+        usf_log("cryptopp.dll DllMain -> %u\n", r);
+    }
     fprintf(stderr, "usf: starting SSFIV.exe at %08x (game folder %s)\n", g_entry, g_game_dir);
     c->esp -= 4u;
     W32(c->esp, THUNK_BASE - 16u);

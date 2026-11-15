@@ -3,6 +3,17 @@
 Dated entries, newest first. Each entry says what was done, what was verified (and where) and links its study and
 screenshots.
 
+## 2026-11-15: M6, renderer: the attract demo drawn natively at 60 fps
+
+- D3D9 shader bytecode -> GLSL -> SPIR-V (`runtime/src/vk/sm3.c`; 621 of 621 game shaders validate), and a Vulkan 1.1
+  renderer (`vk_core.c`, `vk_res.c`, `vk_draw.c`, `vk_pipeline.inc`): formats, uploads, render targets, pipelines,
+  vertex input, constants, clears, present, renderer screenshots.
+- cryptopp.dll recompiled with the same tools and linked in (the game's signature check runs for real); MMX,
+  `pmuludq`, `movmskpd` in the lifter; per-instruction stops; DirectShow (movies end at once), XInput.
+- Verified on this PC (Intel UHD, Vulkan): Capcom logo, then the attract demo (stage, fighters, effects, logo) at
+  60 fps, ~300 draws/frame. Study: [renderer-1511](studies/renderer-1511.md).
+- Screenshots: `media/m6-attract-demo.jpg`, `media/m6-attract-demo-2.jpg`.
+
 ## 2026-11-14: M5, runtime: the lifted game boots on the PC to its window and Direct3D 9 device
 
 - Differential test (`tools/difftest/`): the original code run natively in a 32-bit process against the lifted C;

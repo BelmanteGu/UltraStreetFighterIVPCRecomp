@@ -35,8 +35,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--game", default=DEFAULT_GAME)
     ap.add_argument("--analysis", default="private/analysis")
+    ap.add_argument("--exe", default="SSFIV.exe")
     a = ap.parse_args()
-    img = Image(os.path.join(a.game, "SSFIV.exe"))
+    img = Image(os.path.join(a.game, a.exe))
     data = json.load(open(os.path.join(a.analysis, "functions.json")))
     starts = {f["start"] for f in data["functions"]}
     d = Descent(img)

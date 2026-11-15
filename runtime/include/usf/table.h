@@ -17,5 +17,8 @@ typedef struct {
 
 extern const USFEntry usf_table[];
 extern const unsigned usf_table_count;
+/* tables of other lifted modules (DLLs shipped with the game); weak: absent when the module is not linked in */
+extern const USFEntry usf_table_cryptopp[] __attribute__((weak));
+extern const unsigned usf_table_cryptopp_count __attribute__((weak));
 
 #endif

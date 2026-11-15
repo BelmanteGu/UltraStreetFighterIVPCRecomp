@@ -83,6 +83,8 @@ void platform_run(uint32_t target, const GuestIn *in, GuestOut *out) {
     c.fs_base = G_TEB;
     c.fpu_cw = 0x027F;
     c.mxcsr = 0x1F80;
+    const char *st = getenv("DIFFTEST_ST0");
+    if (st) { c.top = 7; c.st[7] = atof(st); }
     void (*fn)(CPU *) = lookup(target);
     if (!fn) _exit(4);
     fn(&c);

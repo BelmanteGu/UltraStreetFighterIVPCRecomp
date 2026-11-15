@@ -43,6 +43,8 @@ uint32_t d3d_level_size(uint32_t fmt, uint32_t w, uint32_t h);
 uint32_t d3d_new_surface(uint32_t fmt, uint32_t w, uint32_t h, uint32_t usage, uint32_t parent, uint32_t face,
                          uint32_t level, uint32_t mem);
 
+uint32_t d3d_create_texture(int kind, uint32_t w, uint32_t h, uint32_t levels, uint32_t usage, uint32_t fmt, uint32_t pool);
+
 /* device state the renderer reads */
 typedef struct {
     uint32_t rt[4], ds;              /* guest surfaces */

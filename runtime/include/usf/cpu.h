@@ -25,9 +25,12 @@ typedef union {
 
 typedef struct CPU {
     uint32_t eax, ecx, edx, ebx, esp, ebp, esi, edi;
-    uint32_t df;            /* direction flag (rep movs/stos direction); the other flags never cross a call */
+    uint32_t df;            /* direction flag (rep movs/stos direction) */
+    uint32_t fk, fr, fa, fb; /* lazy flags (flags.h) across calls and returns: the CRT's hand-written assembly
+                               (math helpers) tests flags its callee set */
     uint32_t fs_base;       /* guest address of the current thread's TEB */
     XMM xmm[8];
+    uint64_t mm[8];          /* MMX registers (kept apart from the x87 stack; only Crypto++ uses MMX) */
     uint32_t mxcsr;
     /* x87: values are kept as doubles (see x87.h for what that changes) */
     double st[8];

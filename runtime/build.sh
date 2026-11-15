@@ -3,6 +3,7 @@
 # (private/obj/x64, from tools/lift/build_check.sh) into private/build/usfiv. Run it with the Steam folder:
 #   private/build/usfiv ["<Steam folder>"]        (USF_LOG=1 logs every Windows call)
 set -e
+rm -rf private/build/obj   # no objects of removed sources
 mkdir -p private/build/obj
 CFLAGS="-O2 -g -Wall -Wno-unused-parameter -ffp-contract=off -fwrapv -fno-strict-aliasing -Iruntime/include -Iruntime/src -Iprivate/include $(pkg-config --cflags sdl3)"
 # Vulkan headers: private/include/vulkan -> the NDK's copy (same headers for the PC and Android builds)
@@ -12,5 +13,10 @@ for f in runtime/src/*.c runtime/src/d3d9/*.c runtime/src/vk/*.c; do
 done
 wait
 clang -O2 -ffp-contract=off -fwrapv -fno-strict-aliasing -Iruntime/include -Iprivate/lifted -c private/lifted/lifted_table.c -o private/build/obj/lifted_table.o
-clang -o private/build/usfiv private/build/obj/*.o private/obj/x64/lifted_[0-9]*.o -lm -lpthread -lvulkan $(pkg-config --libs sdl3)
+EXTRA=""
+if [ -d private/obj_cryptopp/x64 ]; then                     # the lifted cryptopp.dll (tools: --exe cryptopp.dll)
+  clang -O2 -ffp-contract=off -fwrapv -fno-strict-aliasing -Iruntime/include -Iprivate/lifted_cryptopp -c private/lifted_cryptopp/lifted_table.c -o private/build/obj/lifted_table_cryptopp.o
+  EXTRA="private/obj_cryptopp/x64/lifted_[0-9]*.o"
+fi
+clang -o private/build/usfiv private/build/obj/*.o private/obj/x64/lifted_[0-9]*.o $EXTRA -lm -lpthread -lvulkan -lshaderc_shared $(pkg-config --libs sdl3)
 echo "built private/build/usfiv"

@@ -242,10 +242,11 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--game", default=DEFAULT_GAME)
     ap.add_argument("--out", default="private/analysis")
+    ap.add_argument("--exe", default="SSFIV.exe", help="module in the game folder (SSFIV.exe, cryptopp.dll)")
     ap.add_argument("--max-rounds", type=int, default=8)
     a = ap.parse_args()
     t_start = time.time()
-    img = Image(os.path.join(a.game, "SSFIV.exe"))
+    img = Image(os.path.join(a.game, a.exe))
     disc = Discovery(img)
     disc.add_start(img.entry, "entry")
     for va in img.exports:

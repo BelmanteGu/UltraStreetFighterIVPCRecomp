@@ -102,9 +102,14 @@ def find_table(img, recent):
                 continue     # an entry the code can never select (e.g. index 0 of memcpy's alignment table)
             break
         targets.append(v)
-    if not targets:
-        return None
     if not t.bounded:
         t.count = len(targets)
+        for i in range(1, 17):                       # no bound: `neg ecx; jmp [ecx*4+T]` indexes backwards too
+            v = img.u32(table - 4 * i)
+            if v is None or not img.in_text(v):
+                break
+            targets.append(v)
+    if not targets:
+        return None
     t.targets = targets
     return t

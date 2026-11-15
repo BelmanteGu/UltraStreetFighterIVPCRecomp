@@ -42,6 +42,8 @@ K(TerminateProcess, 2) K(TlsAlloc, 0) K(TlsFree, 1) K(TlsGetValue, 1) K(TlsSetVa
 K(TryEnterCriticalSection, 1) K(UnhandledExceptionFilter, 1) K(VirtualAlloc, 4) K(VirtualFree, 3)
 K(WaitForMultipleObjects, 4) K(WaitForSingleObject, 2) K(WideCharToMultiByte, 8) K(WriteConsoleW, 5)
 K(WriteFile, 5) K(WritePrivateProfileStringA, 4)
+K(GetModuleHandleA, 1) K(VirtualQuery, 3) K(HeapDestroy, 1)       /* imported by cryptopp.dll */
+S("advapi32.dll", CryptAcquireContextA, 5) S("advapi32.dll", CryptReleaseContext, 2) S("advapi32.dll", CryptGenRandom, 3)
 
 C("user32.dll", wsprintfW)
 U(GetForegroundWindow, 0) U(GetRawInputDeviceInfoW, 4) U(GetSystemMetrics, 1) U(SystemParametersInfoW, 4)

@@ -74,9 +74,66 @@ def _move(m, ins, o):
     return None
 
 
+def _is_mm(o, op):
+    return op.type == 1 and o.regname(op.reg).startswith("mm")
+
+
+def _mm(o, op):
+    return "c->mm[%d]" % int(o.regname(op.reg)[2:])
+
+
+def _mmx(m, ins, o):
+    """MMX on 64-bit registers c->mm[]: the forms Crypto++ uses."""
+    ops = ins.operands
+    d = ops[0]
+    s = ops[1] if len(ops) > 1 else None
+    def src64(op):
+        if _is_mm(o, op):
+            return _mm(o, op)
+        if op.type == 3:
+            return "R64(%s)" % o.addr(op)
+        if _is_xmm(o, op):
+            return "%s.q[0]" % _x(o, op)
+        raise Unsupported("MMX source")
+    if m in ("movd", "movq"):
+        if _is_mm(o, d):
+            v = o.read(s, 4) if (m == "movd" and not _is_mm(o, s)) else src64(s)
+            return ["%s = (uint64_t)%s;" % (_mm(o, d), v if m == "movq" or _is_mm(o, s) else "(uint32_t)" + v)]
+        if m == "movd":
+            return [o.write(d, "(uint32_t)%s" % _mm(o, s), 4)]
+        if d.type == 3:
+            return ["W64(%s, %s);" % (o.addr(d), _mm(o, s))]
+        if _is_xmm(o, d):
+            return ["%s.q[0] = %s; %s.q[1] = 0;" % (_x(o, d), _mm(o, s), _x(o, d))]
+    D = _mm(o, d)
+    if m in ("pxor", "por", "pand", "pandn", "paddq", "psubq"):
+        op = {"pxor": "%s ^ %s", "por": "%s | %s", "pand": "%s & %s", "pandn": "~%s & %s", "paddq": "%s + %s",
+              "psubq": "%s - %s"}[m]
+        return ["%s = %s;" % (D, op % (D, src64(s)))]
+    if m in ("psrlq", "psllq"):
+        k = ("(uint64_t)%d" % s.imm) if s.type == 2 else src64(s)
+        return ["{ uint64_t k = %s; %s = k > 63 ? 0 : %s %s k; }" % (k, D, D, ">>" if m == "psrlq" else "<<")]
+    if m == "pmuludq":
+        return ["%s = (uint64_t)(uint32_t)%s * (uint64_t)(uint32_t)%s;" % (D, D, src64(s))]
+    if m == "movdq2q":
+        return ["%s = %s.q[0];" % (D, _x(o, s))]
+    if m == "paddb":
+        return ["{ uint64_t y = %s, r = 0; for (int i = 0; i < 8; i++) r |= (uint64_t)(uint8_t)((%s >> (8 * i)) + (y >> (8 * i))) << (8 * i); "
+                "%s = r; }" % (src64(s), D, D)]
+    if m == "punpckldq":
+        return ["%s = (%s & 0xFFFFFFFFull) | (%s << 32);" % (D, D, src64(s))]
+    if m in ("paddd", "psubd"):
+        sign = "+" if m == "paddd" else "-"
+        return ["{ uint64_t y = %s; uint32_t lo = (uint32_t)%s %s (uint32_t)y, hi = (uint32_t)(%s >> 32) %s (uint32_t)(y >> 32); "
+                "%s = lo | ((uint64_t)hi << 32); }" % (src64(s), D, sign, D, sign, D)]
+    raise Unsupported("MMX " + m)
+
+
 def emit(ins, o):
     m = ins.mnemonic
     ops = ins.operands
+    if any(_is_mm(o, op) for op in ops):
+        return _mmx(m, ins, o)
     if not any(_is_xmm(o, op) for op in ops if op.type == 1) and m not in SSE_NO_XMM:
         if m in ("ldmxcsr", "stmxcsr"):
             return ["c->mxcsr = R32(%s);" % o.addr(ops[0])] if m == "ldmxcsr" else ["W32(%s, c->mxcsr);" % o.addr(ops[0])]
@@ -207,6 +264,9 @@ def emit(ins, o):
             return ["for (int i = 0; i < 4; i++) %s.i[i] = %s.i[i] >> %d;" % (D, D, min(k, 31))]
         op = "<<" if m == "pslld" else ">>"
         return ["for (int i = 0; i < 4; i++) %s.u[i] = %s;" % (D, "0u" if k > 31 else "%s.u[i] %s %d" % (D, op, k))]
+    if m == "pmuludq":                                           # low 32 bits of each 64-bit lane, 64-bit products
+        return ["{ XMM x = %s, y = %s; for (int i = 0; i < 2; i++) x.q[i] = (uint64_t)x.u[2 * i] * (uint64_t)y.u[2 * i]; %s = x; }"
+                % (D, _src128(o, s), D)]
     if m == "pmovmskb":
         return [o.write(d, "({ XMM y = %s; uint32_t r = 0; for (int i = 0; i < 16; i++) r |= (uint32_t)(y.b[i] >> 7) << i; r; })"
                 % _x(o, s), 4)]
@@ -229,6 +289,8 @@ def emit(ins, o):
             return ["{ uint64_t k = %s; for (int i = 0; i < 4; i++) %s.i[i] = %s.i[i] >> (k > 31 ? 31 : k); }" % (cnt, D, D)]
         op = "<<" if m == "pslld" else ">>"
         return ["{ uint64_t k = %s; for (int i = 0; i < 4; i++) %s.u[i] = k > 31 ? 0 : %s.u[i] %s k; }" % (cnt, D, D, op)]
+    if m == "movmskpd":
+        return [o.write(d, "(uint32_t)((%s.q[0] >> 63) | ((%s.q[1] >> 63) << 1))" % (_x(o, s), _x(o, s)), 4)]
     if m == "movmskps":
         return [o.write(d, "((%s.u[0] >> 31) | ((%s.u[1] >> 31) << 1) | ((%s.u[2] >> 31) << 2) | ((%s.u[3] >> 31) << 3))"
                 % ((_x(o, s),) * 4), 4)]

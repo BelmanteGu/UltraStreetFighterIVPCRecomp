@@ -349,8 +349,10 @@ uint32_t k32_Sleep(CPU *c, uint32_t a) { (void)c; usleep(ARG(0) ? ARG(0) * 1000u
 uint32_t x_CoInitializeEx(CPU *c, uint32_t a) { (void)c; (void)a; return 0; }
 uint32_t x_CoInitialize(CPU *c, uint32_t a) { (void)c; (void)a; return 0; }
 uint32_t x_CoUninitialize(CPU *c, uint32_t a) { (void)c; (void)a; return 0; }
+uint32_t dshow_create(uint32_t clsid, uint32_t out);
 uint32_t x_CoCreateInstance(CPU *c, uint32_t a) {
     (void)c;
+    if (dshow_create(ARG(0), ARG(4)) == 0) return 0;         /* DirectShow filter graph (movies) */
     const uint8_t *g = HOST(ARG(0));
     usf_log("CoCreateInstance {%08x-%04x-%04x-...}: class not registered\n", R32(ARG(0)), g[4] | g[5] << 8, g[6] | g[7] << 8);
     if (ARG(4)) W32(ARG(4), 0);
@@ -366,4 +368,26 @@ uint32_t k32_RaiseException(CPU *c, uint32_t a) {
     fprintf(stderr, "usf: RaiseException %08x (flags %x, %u args) from %08x: exceptions are not handled yet\n", ARG(0),
             ARG(1), ARG(2), R32(c->esp));
     return 0;
+}
+
+/* ---- for cryptopp.dll ---- */
+#include <sys/random.h>
+uint32_t k32_HeapDestroy(CPU *c, uint32_t a) { (void)c; (void)a; return 1; }
+uint32_t k32_VirtualQuery(CPU *c, uint32_t a) {
+    (void)c;
+    uint32_t p = ARG(1);
+    memset(HOST(p), 0, 28);
+    W32(p, ARG(0) & ~0xFFFu); W32(p + 4, ARG(0) & ~0xFFFFu); W32(p + 8, 4); W32(p + 12, 0x1000);
+    W32(p + 16, 0x1000);                                       /* MEM_COMMIT */
+    W32(p + 20, 4);                                            /* PAGE_READWRITE */
+    W32(p + 24, 0x20000);                                      /* MEM_PRIVATE */
+    return 28;
+}
+uint32_t x_CryptAcquireContextA(CPU *c, uint32_t a) { (void)c; W32(ARG(0), 1); return 1; }
+uint32_t x_CryptReleaseContext(CPU *c, uint32_t a) { (void)c; (void)a; return 1; }
+uint32_t x_CryptGenRandom(CPU *c, uint32_t a) {
+    (void)c;
+    uint32_t n = ARG(1), got = 0;
+    while (got < n) { ssize_t r = getrandom(HOST(ARG(2) + got), n - got, 0); if (r <= 0) return 0; got += (uint32_t)r; }
+    return 1;
 }

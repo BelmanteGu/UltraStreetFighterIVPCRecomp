@@ -46,5 +46,13 @@ Each step is what the log showed, then the fix:
 | crash after DirectInput / COM | they returned "success" with no object | they fail cleanly for now |
 | indirect call to a `case` label | a switch whose index was rebuilt after a `movzx` was taken for a byte-indexed table | the table search stops at the last write of the index |
 
-Reached so far: CRT start-up, the game's WinMain, Steam, **the game's window (`SSFIVAE`, 1280x720) and its Direct3D 9
-device on Vulkan**.
+| `switch target` in `memcpy` (CRT) | index bounded by `and eax, 3`, entry 0 unused | `and` masks are bounds; unselectable entries skipped |
+| `ws2_32!#12` popped nothing | ws2_32 / oleaut32 are imported by ordinal | ordinal -> name maps; offline ws2_32, BSTRs |
+| crash after `D3DXCreateTextureFromFileInMemoryEx` | D3DX returned "success" with no texture | DDS loader (DXTn, RGB(A), luminance, cubes, mips) |
+| `switch target` in `memmove` (CRT) | `neg ecx; jmp [ecx*4+T]`: negative index | unbounded tables also read backwards |
+| a 2 GB allocation | `_CIlog` (CRT, hand-written asm) tests the flags its callee left | lazy flags travel in CPU across calls and returns |
+| "returned from a no-return call" | `SetThreadName` raises 0x406D1388 inside `__try`: `RaiseException` can return | removed from the no-return imports |
+
+Reached so far: CRT start-up, the game's WinMain, Steam, the game's window (`SSFIVAE`, 1280x720) and its Direct3D 9
+device on Vulkan, and **the main loop: 120 frames presented and 538 draw calls issued** (draws are recorded, not
+rendered yet: the Vulkan side shows the clear colour).

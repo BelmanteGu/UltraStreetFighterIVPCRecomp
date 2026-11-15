@@ -35,8 +35,10 @@ from ops import Ops, Unsupported, hexu  # noqa: E402
 from pe32 import DEFAULT_GAME, Image  # noqa: E402
 
 REGS = ("eax", "ecx", "edx", "ebx", "esp", "ebp", "esi", "edi")
-SYNC = " ".join("c->%s = %s;" % (r, r) for r in REGS)
-LOAD = " ".join("%s = c->%s;" % (r, r) for r in REGS)
+FLAGS = ("fk", "fr", "fa", "fb")
+# registers and lazy flags go to CPU around calls and returns; loads nobody uses are removed by clang
+SYNC = " ".join("c->%s = %s;" % (r, r) for r in REGS + FLAGS)
+LOAD = " ".join("%s = c->%s;" % (r, r) for r in REGS + FLAGS)
 JCC = {"jo", "jno", "jb", "jae", "je", "jne", "jbe", "ja", "js", "jns", "jp", "jnp", "jl", "jge", "jle", "jg"}
 HEADER = '#include "usf/cpu.h"\n#include "usf/flags.h"\n#include "usf/x87.h"\n#include "lifted.h"\n'
 
@@ -50,6 +52,7 @@ class FuncLifter:
         self.img, self.md, self.f = img, md, f
         self.starts, self.noreturn = starts, noreturn
         self.tables = {t.jump_at: t for t in f.tables}
+        self.partial = []
 
     def decode(self, a):
         off = a - self.img.text_start
@@ -86,10 +89,13 @@ class FuncLifter:
             tab = self.tables.get(a)
             target = o.read(op, 4)
             if tab is not None:
-                cases = " ".join("case %s: %s" % (hexu(t), self.goto(t)) for t in sorted(set(tab.targets))
+                tg = set(tab.targets)
+                if not tab.bounded:                          # no known bound: the index can also be negative
+                    tg |= {x for x in (self.img.u32(tab.table + k) for k in range(-64, 0, 4)) if x is not None}
+                cases = " ".join("case %s: %s" % (hexu(t), self.goto(t)) for t in sorted(tg)
                                  if t in self.f.insns or t in self.starts)   # a target that is a start: tail call
-                return ["{ uint32_t t = %s; switch (t) { %s default: usf_unknown(c, t, \"switch target\"); } }"
-                        % (target, cases)]
+                return ["{ uint32_t t = %s; switch (t) { %s default: %s usf_icall(c, t); return; } }"
+                        % (target, cases, SYNC)]
             m_ = op.mem if op.type == X.X86_OP_MEM else None
             if m_ is not None and m_.base == 0 and m_.index != 0 and m_.scale == 4 and \
                     self.img.in_text(m_.disp & 0xFFFFFFFF):
@@ -135,6 +141,13 @@ class FuncLifter:
                     targets.add(op.imm & 0xFFFFFFFF)
         for t in f.tables:
             targets.update(t.targets)
+            if not t.bounded:
+                targets.update(self.img.u32(t.table + k) for k in range(-64, 0, 4))
+        for ins in decoded:                                  # cases of the guarded switch for unrecognised tables
+            if ins.mnemonic == "jmp" and ins.operands[0].type == X.X86_OP_MEM and ins.address not in self.tables:
+                m_ = ins.operands[0].mem
+                if m_.base == 0 and m_.index != 0 and m_.scale == 4 and self.img.in_text(m_.disp & 0xFFFFFFFF):
+                    targets.update(self.img.u32((m_.disp & 0xFFFFFFFF) + k) for k in range(-64, 260, 4))
         for i, ins in enumerate(decoded):                    # fall-through to a non-adjacent address needs a label
             nxt = ins.address + ins.size
             if nxt in f.insns and (i + 1 >= len(decoded) or decoded[i + 1].address != nxt):
@@ -144,17 +157,24 @@ class FuncLifter:
             o = Ops(ins)
             if ins.address in targets:
                 body.append("L_%08X:" % ins.address)
-            stmts = self.control(ins, o)
-            terminal = stmts is not None and ins.mnemonic in ("jmp", "ret", "retn", "repz ret", "rep ret", "repz retn")
-            if stmts is None:
-                for em in (emit_int, emit_x87, emit_sse):
-                    stmts = em.emit(ins, o)
-                    if stmts is not None:
-                        break
+            try:
+                stmts = self.control(ins, o)
+                terminal = stmts is not None and ins.mnemonic in ("jmp", "ret", "retn", "repz ret", "rep ret", "repz retn")
                 if stmts is None:
-                    raise Unsupported(ins.mnemonic)
-                if ins.mnemonic in ("int3", "ud2", "hlt"):
-                    terminal = True
+                    for em in (emit_int, emit_x87, emit_sse):
+                        stmts = em.emit(ins, o)
+                        if stmts is not None:
+                            break
+                    if stmts is None:
+                        raise Unsupported(ins.mnemonic)
+                    if ins.mnemonic in ("int3", "ud2", "hlt"):
+                        terminal = True
+            except Unsupported as e:
+                # only this instruction stops (with its address); the function's other paths stay lifted
+                # (e.g. Crypto++ keeps AES-NI and plain paths in one function and picks one by CPUID)
+                self.partial.append(str(e))
+                stmts = ["usf_unknown(c, %s, \"not lifted: %s\");" % (hexu(ins.address), str(e).replace('"', "'"))]
+                terminal = True
             if ins.mnemonic == "call" and ins.operands[0].type == X.X86_OP_IMM and \
                     (ins.operands[0].imm & 0xFFFFFFFF) in self.noreturn:
                 terminal = True
@@ -170,7 +190,7 @@ class FuncLifter:
                         body.append("    usf_unknown(c, %s, \"ran off the end of the function\");" % hexu(nxt))
         head = ["void %s(CPU *c) {" % fname(f.start),
                 "    uint32_t " + ", ".join("%s = c->%s" % (r, r) for r in REGS) + ";",
-                "    uint32_t fk = 0, fr = 0, fa = 0, fb = 0;",
+                "    uint32_t fk = c->fk, fr = c->fr, fa = c->fa, fb = c->fb;",
                 "    (void)fk; (void)fr; (void)fa; (void)fb;"]
         if addrs[0] != f.start:
             head.append("    goto L_%08X;" % f.start)
@@ -184,9 +204,11 @@ def main():
     ap.add_argument("--out", default="private/lifted")
     ap.add_argument("--only", help="comma-separated function addresses")
     ap.add_argument("--per-file", type=int, default=400)
+    ap.add_argument("--exe", default="SSFIV.exe")
+    ap.add_argument("--table", default="usf_table", help="symbol of the address table (one per module)")
     a = ap.parse_args()
     t0 = time.time()
-    img = Image(os.path.join(a.game, "SSFIV.exe"))
+    img = Image(os.path.join(a.game, a.exe))
     data = json.load(open(os.path.join(a.analysis, "functions.json")))
     starts = {f["start"] for f in data["functions"]}
     noreturn = set(data.get("noreturn", []))
@@ -200,14 +222,20 @@ def main():
     nexts = sorted(starts)
     import bisect
     os.makedirs(a.out, exist_ok=True)
+    for old in os.listdir(a.out):                  # files of a previous lift with more chunks would define twice
+        if old.startswith("lifted_") and old.endswith(".c"):
+            os.remove(os.path.join(a.out, old))
     reasons, lifted, failed, chunks = collections.Counter(), 0, [], []
     cur = []
     for s in todo:
         i = bisect.bisect_right(nexts, s)
         f = d.run(s, starts.__contains__, img.text_end)   # stop only AT other starts: a jump over a false start stays inside
         try:
-            cur.append(FuncLifter(img, md, f, starts, noreturn).lift())
+            fl = FuncLifter(img, md, f, starts, noreturn)
+            cur.append(fl.lift())
             lifted += 1
+            for why in fl.partial:
+                reasons["(one instruction) " + why] += 1
         except (Unsupported, KeyError, IndexError, ValueError, TypeError, AttributeError) as e:
             why = str(e) if isinstance(e, Unsupported) else "lifter error: %s %s" % (type(e).__name__, e)
             reasons[why] += 1
@@ -225,9 +253,9 @@ def main():
     with open(os.path.join(a.out, "lifted.h"), "w") as fh:
         fh.write("#pragma once\n#include \"usf/cpu.h\"\n" + "".join("void %s(CPU *c);\n" % fname(s) for s in sorted(starts)))
     with open(os.path.join(a.out, "lifted_table.c"), "w") as fh:
-        fh.write('#include "lifted.h"\n#include "usf/table.h"\nconst USFEntry usf_table[] = {\n')
+        fh.write('#include "lifted.h"\n#include "usf/table.h"\nconst USFEntry %s[] = {\n' % a.table)
         fh.write("".join("    {%s, %s},\n" % (hexu(s), fname(s)) for s in sorted(starts)))
-        fh.write("};\nconst unsigned usf_table_count = %d;\n" % len(starts))
+        fh.write("};\nconst unsigned %s_count = %d;\n" % (a.table, len(starts)))
     with open(os.path.join(a.out, "census.json"), "w") as fh:
         json.dump({"lifted": lifted, "failed": len(failed), "reasons": reasons.most_common(),
                    "failed_list": [[hex(s), w] for s, w in failed]}, fh, indent=1)

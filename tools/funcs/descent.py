@@ -14,7 +14,7 @@ from jumptables import find_table
 
 CHUNK = 256
 NORETURN_IMPORTS = {"KERNEL32.dll!ExitProcess", "KERNEL32.dll!ExitThread", "KERNEL32.dll!FatalAppExitA",
-                    "KERNEL32.dll!FatalAppExitW", "KERNEL32.dll!RaiseException"}
+                    "KERNEL32.dll!FatalAppExitW"}   # not RaiseException: handled exceptions return (SetThreadName)
 TRAPS = {"int3", "ud2", "hlt"}
 COND = {"jo", "jno", "jb", "jae", "je", "jne", "jbe", "ja", "js", "jns", "jp", "jnp", "jl", "jge", "jle", "jg",
         "jcxz", "jecxz", "loop", "loope", "loopne"}
