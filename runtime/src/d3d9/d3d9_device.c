@@ -291,6 +291,10 @@ void vk_copy_surface(uint32_t src, uint32_t dst);
 static uint32_t StretchRect(CPU *c, uint32_t a) {
     (void)c;
     D3DObj *s = d3d_obj(ARG(1)), *d = d3d_obj(ARG(3));
+    if (getenv("USF_DRAWLOG") && g_dev.frames == (uint32_t)atoi(getenv("USF_DRAWLOG")))
+        fprintf(stderr, "StretchRect %08x(kind %d usage %x parent %08x %ux%u) rect %08x -> %08x(kind %d usage %x parent %08x %ux%u) rect %08x filter %u\n",
+                ARG(1), s ? s->kind : -1, s ? s->usage : 0, s ? s->parent : 0, s ? s->width : 0, s ? s->height : 0, ARG(2),
+                ARG(3), d ? d->kind : -1, d ? d->usage : 0, d ? d->parent : 0, d ? d->width : 0, d ? d->height : 0, ARG(4), ARG(5));
     if (s && d && ((s->usage & 3u) || ARG(1) == g_dev.backbuffer || (d->usage & 3u) || ARG(3) == g_dev.backbuffer)) {
         vk_copy_surface(ARG(1), ARG(3));                    /* render targets live on the GPU */
         return 0;

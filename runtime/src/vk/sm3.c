@@ -295,7 +295,18 @@ static int instr(Ctx *x, uint32_t tok, const uint32_t *p, const uint32_t *end) {
     case 65: S(a); if (x->ps) sp(x->cur, "  if (any(lessThan((%s).xyz, vec3(0.0)))) discard;\n", a); return 0;   /* texkill */
     case 66: {                                                              /* texld / texldp / texldb */
         dst(x, &p, &d);
-        if (x->major < 2) { snprintf(x->out->error, sizeof x->out->error, "ps 1.x tex"); return -1; }
+        if (x->major < 2) {
+            if (((tok >> 24) & 0xF) == 2) {                                 /* ps 1.4 texld rN, tM */
+                uint32_t r = rnum(p[-1]), t = rnum(p[0]);
+                snprintf(e, sizeof e, "texture(s%u, in_t%u.xy)", r, t);
+                assign(x, &d, e);
+                return 0;
+            }
+            uint32_t t = rnum(p[-1]);                                       /* ps 1.1-1.3 tex tN */
+            snprintf(e, sizeof e, "texture(s%u, in_t%u.xy)", t, t);
+            sp(x->cur, "  t%u = %s;\n", t, e);
+            return 0;
+        }
         S(a);
         uint32_t sr = rnum(*p);
         sample(x, &d, a, sr, ctl == 1 ? 1 : ctl == 2 ? 2 : 0, NULL, NULL);
@@ -361,6 +372,11 @@ static void collect(Ctx *x, uint32_t *out_mask, uint32_t *labels, int *nlabels, 
             if (rtype(d) == R_DEPTHOUT) *out_mask |= 16u;
         }
         if (op == 27 || op == 38) (*depth_used)++;
+        if (op == 66 && x->ps && x->major < 2 && rnum(p[1]) < 8) {        /* ps 1.x tex / 1.4 texld: sampler + texcoord */
+            x->out->sampler_type[rnum(p[1])] = 2;
+            uint32_t t = ((*p >> 24) & 0xF) == 2 ? rnum(p[2]) : rnum(p[1]);
+            if (t < 8) x->in_used[t] |= 2;
+        }
     }
 }
 
@@ -377,7 +393,9 @@ int sm3_translate(const uint32_t *tokens, uint32_t ntokens, Sm3Shader *out) {
     out->is_ps = x.ps;
     out->major = x.major;
     out->minor = (int)(ver & 0xFF);
-    if (x.ps && x.major < 2) { snprintf(out->error, sizeof out->error, "ps_%d_%d not supported", x.major, out->minor); return -1; }
+    int ps1 = x.ps && x.major < 2;                              /* ps 1.x: r0 is the colour output */
+    if (ps1)                                                    /* and v0 / v1 are the colours, without dcl */
+        for (int n = 0; n < 2; n++) { x.in_used[n] |= 1; x.in_usage[n] = 10; x.in_index[n] = (uint32_t)n; }
     uint32_t omask = 0, labels[64];
     int nlabels = 0, loops = 0;
     collect(&x, &omask, labels, &nlabels, &loops);
@@ -398,6 +416,7 @@ int sm3_translate(const uint32_t *tokens, uint32_t ntokens, Sm3Shader *out) {
         if ((*p & 0xFFFF) == 0xFFFE) continue;
         if (instr(&x, *p, p + 1, x.end)) { free(x.head.s); free(x.body.s); free(x.funcs.s); return -1; }
     }
+    if (ps1) { omask |= 1; sp(&x.body, "  oC0 = r0;\n"); }
     if (x.cur == &x.body) sp(&x.body, "  finish();\n}\n");
     else if (x.in_label) sp(&x.funcs, "}\n");
 

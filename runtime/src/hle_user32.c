@@ -8,6 +8,7 @@
  * WM_INPUT is sent; keyboard arrives as WM_KEYDOWN/WM_KEYUP).
  */
 #include <SDL3/SDL.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "hle.h"
@@ -83,7 +84,12 @@ uint32_t u32_CreateWindowExW(CPU *c, uint32_t a) {
 
 uint32_t u32_ShowWindow(CPU *c, uint32_t a) {
     (void)c;
-    if (g_window && ARG(1)) { SDL_ShowWindow(g_window); post(HWND_MAIN, 0x0006u, 1u, 0u); post(HWND_MAIN, 0x001Cu, 1u, 0u); }
+    if (g_window && ARG(1)) {
+        SDL_ShowWindow(g_window);
+        post(HWND_MAIN, 0x001Cu, 1u, 0u);                     /* WM_ACTIVATEAPP */
+        post(HWND_MAIN, 0x0006u, 1u, 0u);                     /* WM_ACTIVATE */
+        post(HWND_MAIN, 0x0007u, 0u, 0u);                     /* WM_SETFOCUS: the game reads input only with focus */
+    }
     return 0;
 }
 uint32_t u32_DestroyWindow(CPU *c, uint32_t a) {
@@ -108,6 +114,56 @@ static uint32_t vk_of(SDL_Keycode k) {
     }
 }
 
+/* ---- Raw Input (the game reads the keyboard from WM_INPUT) ---- */
+typedef struct { uint16_t make, flags, vkey; uint32_t msg; } RawKey;
+static RawKey raws[256];
+static uint32_t raw_next;                                      /* HRAWINPUT = 0x00F00000 + slot */
+uint8_t dik_of_sdl(int scancode);
+
+static void raw_key(int scancode, uint32_t vk, int down) {
+    uint8_t d = dik_of_sdl(scancode);
+    if (!d) return;
+    uint32_t slot = raw_next++ & 255;
+    raws[slot].make = d & 0x7F;
+    raws[slot].flags = (uint16_t)((down ? 0 : 1) | ((d & 0x80) ? 2 : 0));   /* RI_KEY_BREAK, RI_KEY_E0 */
+    raws[slot].vkey = (uint16_t)vk;
+    raws[slot].msg = down ? 0x0100u : 0x0101u;
+    post(HWND_MAIN, 0x00FFu, 0, 0x00F00000u + slot);           /* WM_INPUT, RIM_INPUT */
+}
+
+/* USF_INPUT presses as key transitions (unattended tests) */
+uint16_t usf_scripted_buttons(void);
+static void scripted_keys(void) {
+    static uint16_t prev;
+    uint16_t b = usf_scripted_buttons();
+    static const struct { uint16_t bit; int sc; uint32_t vk; } sm[] = {
+        {0x0001, SDL_SCANCODE_UP, 0x26}, {0x0002, SDL_SCANCODE_DOWN, 0x28}, {0x0004, SDL_SCANCODE_LEFT, 0x25},
+        {0x0008, SDL_SCANCODE_RIGHT, 0x27}, {0x0010, SDL_SCANCODE_RETURN, 0x0D}, {0x0020, SDL_SCANCODE_ESCAPE, 0x1B},
+        {0x1000, SDL_SCANCODE_Z, 'Z'}, {0x2000, SDL_SCANCODE_X, 'X'}, {0x4000, SDL_SCANCODE_A, 'A'}, {0x8000, SDL_SCANCODE_S, 'S'}};
+    for (size_t i = 0; i < sizeof sm / sizeof sm[0]; i++)
+        if ((b ^ prev) & sm[i].bit) {
+            int down = (b & sm[i].bit) != 0;
+            raw_key(sm[i].sc, sm[i].vk, down);
+            keys[sm[i].vk] = (uint8_t)down;
+            post(HWND_MAIN, down ? 0x0100u : 0x0101u, sm[i].vk, 1u | (uint32_t)dik_of_sdl(sm[i].sc) << 16 | (down ? 0u : 0xC0000000u));
+        }
+    prev = b;
+}
+
+uint32_t u32_GetRawInputData(CPU *c, uint32_t a) {
+    (void)c;
+    uint32_t h = ARG(0), cmd = ARG(1), p = ARG(2), psize = ARG(3);
+    if (h < 0x00F00000u || h > 0x00F000FFu) return 0xFFFFFFFFu;
+    if (!p) { W32(psize, 32); return 0; }
+    if (R32(psize) < 32) return 0xFFFFFFFFu;
+    RawKey *k = &raws[h & 255];
+    if (cmd == 0x10000005u) { W32(p, 1); W32(p + 4, 32); W32(p + 8, 0x00010001u); W32(p + 12, 0); return 16; }   /* RID_HEADER */
+    W32(p, 1); W32(p + 4, 32); W32(p + 8, 0x00010001u); W32(p + 12, 0);    /* RIM_TYPEKEYBOARD, size, hDevice */
+    W16(p + 16, k->make); W16(p + 18, k->flags); W16(p + 20, 0); W16(p + 22, k->vkey);
+    W32(p + 24, k->msg); W32(p + 28, 0);
+    return 32;
+}
+
 static void pump(void) {
     if (!sdl_ready) return;
     SDL_Event e;
@@ -115,8 +171,13 @@ static void pump(void) {
         switch (e.type) {
         case SDL_EVENT_QUIT:
         case SDL_EVENT_WINDOW_CLOSE_REQUESTED: post(HWND_MAIN, 0x0010u, 0, 0); break;              /* WM_CLOSE */
-        case SDL_EVENT_WINDOW_FOCUS_GAINED: post(HWND_MAIN, 0x001Cu, 1, 0); post(HWND_MAIN, 0x0006u, 1, 0); break;
-        case SDL_EVENT_WINDOW_FOCUS_LOST: post(HWND_MAIN, 0x001Cu, 0, 0); post(HWND_MAIN, 0x0006u, 0, 0); break;
+        case SDL_EVENT_WINDOW_FOCUS_GAINED:
+            post(HWND_MAIN, 0x001Cu, 1, 0); post(HWND_MAIN, 0x0006u, 1, 0); post(HWND_MAIN, 0x0007u, 0, 0);
+            break;
+        case SDL_EVENT_WINDOW_FOCUS_LOST:
+            if (getenv("USF_ALWAYS_FOCUS")) break;            /* unattended tests: keep reading input */
+            post(HWND_MAIN, 0x001Cu, 0, 0); post(HWND_MAIN, 0x0006u, 0, 0); post(HWND_MAIN, 0x0008u, 0, 0);
+            break;
         case SDL_EVENT_WINDOW_RESIZED:
             g_w = e.window.data1; g_h = e.window.data2;
             post(HWND_MAIN, 0x0005u, 0, (uint32_t)(g_w | g_h << 16));
@@ -128,10 +189,12 @@ static void pump(void) {
             int down = e.type == SDL_EVENT_KEY_DOWN;
             keys[vk] = (uint8_t)down;
             post(HWND_MAIN, down ? 0x0100u : 0x0101u, vk, 1u | (uint32_t)e.key.scancode << 16 | (down ? 0u : 0xC0000000u));
+            if (!e.key.repeat) raw_key(e.key.scancode, vk, down);
             break;
         }
         }
     }
+    scripted_keys();
 }
 
 static int take(uint32_t msgp, uint32_t remove) {
@@ -164,6 +227,7 @@ uint32_t u32_TranslateMessage(CPU *c, uint32_t a) { (void)c; (void)a; return 0; 
 uint32_t u32_DispatchMessageW(CPU *c, uint32_t a) {
     uint32_t m = ARG(0);
     if (!g_wndproc || R32(m + 4) == 0x0012u) return 0;
+    usf_log("DispatchMessage %04x wp %08x lp %08x\n", R32(m + 4), R32(m + 8), R32(m + 12));
     return guest_call(c, g_wndproc, CONV_STDCALL, 4, R32(m), R32(m + 4), R32(m + 8), R32(m + 12));
 }
 uint32_t u32_DefWindowProcW(CPU *c, uint32_t a) {

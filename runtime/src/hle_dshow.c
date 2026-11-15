@@ -56,13 +56,16 @@ static uint32_t get_handle(CPU *c, uint32_t a) {
     gfree(args);
     return 0;
 }
-static uint32_t zero_out1(CPU *c, uint32_t a) { (void)c; if (ARG(1)) W64(ARG(1), 0); return 0; }
+/* a finished movie: duration = stop = current position = 1 (100 ns units) */
+static uint32_t one_out1(CPU *c, uint32_t a) { (void)c; if (ARG(1)) W64(ARG(1), 1); return 0; }
+static uint32_t one_out2(CPU *c, uint32_t a) { (void)c; if (ARG(1)) W64(ARG(1), 1); if (ARG(2)) W64(ARG(2), 1); return 0; }
 
 static HleFn t_graph[NSLOTS] = {[0] = qi, [1] = addref, [2] = addref, [13] = render_file};   /* IGraphBuilder::RenderFile */
 static HleFn t_control[NSLOTS] = {[0] = qi, [1] = addref, [2] = addref, [11] = render_file, [10] = get_state};
 static HleFn t_event[NSLOTS] = {[0] = qi, [1] = addref, [2] = addref, [7] = get_handle, [8] = get_event,
                                 [9] = wait_completion};
-static HleFn t_seeking[NSLOTS] = {[0] = qi, [1] = addref, [2] = addref, [8] = zero_out1, [9] = zero_out1, [10] = zero_out1};
+static HleFn t_seeking[NSLOTS] = {[0] = qi, [1] = addref, [2] = addref, [10] = one_out1, [11] = one_out1, [12] = one_out1,
+                                  [15] = one_out2};   /* GetDuration, GetStopPosition, GetCurrentPosition, GetPositions */
 static HleFn t_other[NSLOTS] = {[0] = qi, [1] = addref, [2] = addref};
 
 static void fill(HleFn *t) { for (int i = 0; i < NSLOTS; i++) if (!t[i]) t[i] = ok; }

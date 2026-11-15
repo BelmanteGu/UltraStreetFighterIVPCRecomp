@@ -159,7 +159,15 @@ class Discovery:
             lo, hi = img.sections[sec]
             for a in range(lo, hi - 3, 4):
                 v = img.u32(a)
-                if v is not None and img.in_text(v) and not self.claimed(v) and self.add_start(v, "pointer:" + sec):
+                if v is None or not img.in_text(v):
+                    continue
+                if img.bytes_at(v, 3).startswith(PROLOGUES) and v not in self.starts:
+                    # a pointer (vtable, callback table) to a classic prologue is a function even where another
+                    # candidate decoded over it misaligned: strong, so the misaligned one is rejected
+                    if self.add_start(v, "call"):
+                        added += 1
+                        self.split_owner(v, [])
+                elif not self.claimed(v) and self.add_start(v, "pointer:" + sec):
                     added += 1
         for f in list(self.funcs.values()):
             for v in f.code_refs:
@@ -181,6 +189,10 @@ class Discovery:
             while j < n and not self.owner[j]:
                 j += 1
             k = i
+            while k + 4 <= j and img.in_text(int.from_bytes(mem[k:k + 4], "little")):
+                k += 4                       # leftover switch-table entries (code addresses) before the code
+            if k > i:
+                self.mark(t0 + i, t0 + k, TABLE)
             at_boundary = True               # a run starts right after code, a table or padding
             while k < j:
                 if mem[k] in (0xCC, 0x90):
@@ -279,8 +291,9 @@ def main():
             break
 
     passes = disc.settle()
-    for _ in range(3):               # code only the stale paths reached is orphaned: fill those gaps, settle again
-        g = 0
+    for _ in range(4):               # code only the stale paths reached is orphaned: fill those gaps, settle again
+        g = disc.pointer_seeds()     # (and pointers whose target was freed by a rejected candidate)
+        disc.explore_all()
         for _ in range(400):
             gi = disc.gap_seeds()
             if not gi:

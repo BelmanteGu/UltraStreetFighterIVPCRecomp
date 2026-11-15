@@ -358,8 +358,6 @@ uint32_t x_CoCreateInstance(CPU *c, uint32_t a) {
     if (ARG(4)) W32(ARG(4), 0);
     return 0x80040154u;                                        /* REGDB_E_CLASSNOTREG */
 }
-uint32_t x_DirectInput8Create(CPU *c, uint32_t a) { (void)c; if (ARG(3)) W32(ARG(3), 0); return 0x80004005u; }
-uint32_t x_DirectSoundCreate8(CPU *c, uint32_t a) { (void)c; if (ARG(1)) W32(ARG(1), 0); return 0x88780078u; }   /* DSERR_NODRIVER */
 
 /* RaiseException: MSVC's "set thread name" (0x406D1388) is for debuggers and is skipped. Anything else is a real
  * exception (C++ throw = 0xE06D7363): not supported yet, so it is reported. */

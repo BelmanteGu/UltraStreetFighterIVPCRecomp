@@ -403,6 +403,7 @@ uint32_t k32_GetPrivateProfileStringA(CPU *c, uint32_t a) {
         }
     }
     if (f) fclose(f);
+    usf_log("GetPrivateProfileString [%s] %s (%s) -> \"%s\"\n", want_s, want_k ? want_k : "(all)", path, val);
     uint32_t n = (uint32_t)strlen(val);
     if (ARG(4) == 0) return 0;
     if (n >= ARG(4)) n = ARG(4) - 1;

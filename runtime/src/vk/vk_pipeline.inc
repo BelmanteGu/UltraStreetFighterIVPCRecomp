@@ -233,6 +233,7 @@ void r_draw(int indexed, uint32_t prim, uint32_t base_vertex, uint32_t min_index
     GpuShader *vs = shader(d3d_obj(g_dev.vs)), *ps = shader(d3d_obj(g_dev.ps));
     D3DObj *decl = d3d_obj(g_dev.decl);
     if (!vs || !ps || vs->bad || ps->bad || !decl) { skipped_bad++; return; }
+    if (getenv("USF_SKIP_VS") && R32(g_dev.vs + 8) == (uint32_t)atoi(getenv("USF_SKIP_VS"))) return;   /* debugging */
     vk_ring_reserve(8u << 20);
     /* textures first (uploads end the render pass and may flush, which resets the descriptor pool) */
     for (uint32_t s = 0; s < 16; s++) if (ps->info.sampler_type[s]) vk_texture(d3d_obj(g_dev.tex[s]));
@@ -253,6 +254,18 @@ void r_draw(int indexed, uint32_t prim, uint32_t base_vertex, uint32_t min_index
     for (uint32_t s = 0; s < 4; s++)
         if (vs->info.sampler_type[s]) { bind_sampler(&wr[nw], &ii[nw], set, 18 + s, 12 + s, vs->info.sampler_type[s]); nw++; }
     uint32_t nverts = vcount(prim, count);
+    if (getenv("USF_DRAWLOG") && g_dev.frames == (uint32_t)atoi(getenv("USF_DRAWLOG")))
+        fprintf(stderr, "draw rt %08x(%ux%u) ds %08x vs %u ps %u prim %u n %u idx %d blend %u %u/%u z %u/%u cull %u cw %x vp %u,%u %ux%u tex0 %08x\n",
+                g_dev.rt[0], cur.w, cur.h, g_dev.ds, R32(g_dev.vs + 8), R32(g_dev.ps + 8), prim, count, indexed, g_dev.rs[27],
+                g_dev.rs[19], g_dev.rs[20], g_dev.rs[7], g_dev.rs[14], g_dev.rs[22], g_dev.rs[168], g_dev.vp[0], g_dev.vp[1],
+                g_dev.vp[2], g_dev.vp[3], g_dev.tex[0]);
+    if (getenv("USF_DRAWLOG") && g_dev.frames == (uint32_t)atoi(getenv("USF_DRAWLOG")) && prim == 6) {
+        D3DObj *rt = d3d_obj(g_dev.rt[0]), *tx = d3d_obj(g_dev.tex[0]);
+        fprintf(stderr, "   backbuffer %08x rt kind %d parent %08x usage %x; tex kind %d usage %x fmt %u %ux%u; ps c2 %.3f %.3f %.3f %.3f c3 %.3f %.3f %.3f %.3f\n",
+                g_dev.backbuffer, rt ? rt->kind : -1, rt ? rt->parent : 0, rt ? rt->usage : 0, tx ? tx->kind : -1,
+                tx ? tx->usage : 0, tx ? tx->format : 0, tx ? tx->width : 0, tx ? tx->height : 0,
+                g_dev.psc[2][0], g_dev.psc[2][1], g_dev.psc[2][2], g_dev.psc[2][3], g_dev.psc[3][0], g_dev.psc[3][1], g_dev.psc[3][2], g_dev.psc[3][3]);
+    }
     /* vertices: the used range of every stream the declaration reads */
     uint32_t strides[16] = {0};
     VkBuffer bufs[17];

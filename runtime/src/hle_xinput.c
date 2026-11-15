@@ -7,6 +7,7 @@
  * What it does not do: rumble (XInputSetState is accepted and ignored), more than 4 pads.
  */
 #include <SDL3/SDL.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "hle.h"
@@ -30,6 +31,34 @@ static int16_t axis(SDL_Gamepad *g, SDL_GamepadAxis a, int invert) {
     int v = SDL_GetGamepadAxis(g, a);
     if (invert) v = -v - 1;
     return (int16_t)(v < -32768 ? -32768 : v > 32767 ? 32767 : v);
+}
+
+/* USF_INPUT="600-610:S;700-705:A;..." presses buttons on pad 0 during frame ranges (unattended tests).
+ * Letters: U D L R (d-pad), S start, K back, A B X Y, 1 = LB, 2 = RB, 3 = LT, 4 = RT. */
+#include "d3d9/d3d9.h"
+static uint16_t scripted(uint8_t *lt, uint8_t *rt);
+uint16_t usf_scripted_buttons(void) { uint8_t l = 0, r = 0; return scripted(&l, &r); }
+static uint16_t scripted(uint8_t *lt, uint8_t *rt) {
+    const char *sc = getenv("USF_INPUT");
+    if (!sc) return 0;
+    uint16_t b = 0;
+    for (const char *p = sc; *p;) {
+        unsigned f1 = 0, f2 = 0;
+        char keys[32] = {0};
+        if (sscanf(p, "%u-%u:%31[^;]", &f1, &f2, keys) == 3 && g_dev.frames >= f1 && g_dev.frames <= f2)
+            for (char *k = keys; *k; k++)
+                switch (*k) {
+                case 'U': b |= 0x0001; break; case 'D': b |= 0x0002; break; case 'L': b |= 0x0004; break;
+                case 'R': b |= 0x0008; break; case 'S': b |= 0x0010; break; case 'K': b |= 0x0020; break;
+                case 'A': b |= 0x1000; break; case 'B': b |= 0x2000; break; case 'X': b |= 0x4000; break;
+                case 'Y': b |= 0x8000; break; case '1': b |= 0x0100; break; case '2': b |= 0x0200; break;
+                case '3': *lt = 255; break; case '4': *rt = 255; break;
+                }
+        p = strchr(p, ';');
+        if (!p) break;
+        p++;
+    }
+    return b;
 }
 
 uint32_t x_XInputGetState(CPU *c, uint32_t a) {
@@ -75,6 +104,7 @@ uint32_t x_XInputGetState(CPU *c, uint32_t a) {
         if (k[SDL_SCANCODE_L]) rt = 255;                       /* HK = RT */
         if (k[SDL_SCANCODE_Q]) b |= 0x0100;                    /* 3P = LB */
         if (k[SDL_SCANCODE_E]) lt = 255;                       /* 3K = LT */
+        b |= scripted(&lt, &rt);
     }
     if (!connected) return 1167;                               /* ERROR_DEVICE_NOT_CONNECTED */
     W32(st, ++packet);

@@ -137,7 +137,8 @@ uint32_t guest_thiscall(CPU *c, uint32_t obj, uint32_t addr, int n, ...) {
 
 void usf_unknown(CPU *c, uint32_t at, const char *why) {
     fprintf(stderr, "\nusf: STOP at %08x: %s\n", at, why);
-    if (strstr(why, "no lifted function")) {               /* feed it back to function discovery */
+    if (strstr(why, "no lifted function") && ((at >= 0x00401000u && at < 0x00931000u) || (at >= 0x42901000u && at < 0x42996000u))) {
+        /* inside a code section: feed it back to function discovery */
         const char *path = getenv("USF_EXTRA_STARTS");
         FILE *f = fopen(path ? path : "/tmp/usfiv_extra_starts.txt", "a");
         if (f) { fprintf(f, "%x  indirect target seen by the runtime\n", at); fclose(f); }

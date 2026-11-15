@@ -3,6 +3,21 @@
 Dated entries, newest first. Each entry says what was done, what was verified (and where) and links its study and
 screenshots.
 
+## 2026-11-15: M7, input and menus: title screen and the save dialog
+
+- Input: the game reads pads through DirectInput 8 (a game controller is enumerated; the keyboard and SDL3 pads feed
+  it, `hle_dinput.c`) and reads input only while its window has focus: `WM_SETFOCUS` is now sent (found by following
+  the guard in the game's input poll: `GetForegroundWindow`, then a flag set by WM_SETFOCUS).
+- Runtime fixes from the menus: `PulseEvent` released no waiter (the loading threads waited forever), DirectShow
+  `IMediaSeeking` slots, Steam utils slots, Steam Remote Storage as local files, DirectSound 8 over SDL3 (audio),
+  Raw Input `WM_INPUT`, scripted input for unattended tests (`USF_INPUT`).
+- Shaders: a D3D9 shader assembler for what the game assembles at run time (`d3dx9_asm.c`: vs/ps 1.x, ps 1.4
+  `texld`/`phase`, co-issue) and ps 1.x in the translator (implicit colour inputs: Scaleform's UI was invisible).
+- cryptopp.dll's FIPS self-check now reads its own file; its MAC does not match yet (open: a possible lifter bug in
+  the SHA-1/HMAC path, to be checked with the differential test).
+- Verified on this PC: Scaleform logo, title screen, the "No saved data found" dialog (screenshot
+  `media/m7-save-dialog.jpg`).
+
 ## 2026-11-15: M6, renderer: the attract demo drawn natively at 60 fps
 
 - D3D9 shader bytecode -> GLSL -> SPIR-V (`runtime/src/vk/sm3.c`; 621 of 621 game shaders validate), and a Vulkan 1.1

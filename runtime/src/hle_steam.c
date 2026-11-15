@@ -8,7 +8,12 @@
  * What it does not do: online play, leaderboards, cloud saves (STEAMREMOTESTORAGE answers "disabled"), achievements
  * (accepted and dropped). Unknown methods are logged once with their index (methods pop what their caller pushed).
  */
+#include <dirent.h>
+#include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <time.h>
+#include <unistd.h>
 
 #include "hle.h"
 
@@ -68,6 +73,7 @@ uint32_t x_SteamAPI_Shutdown(CPU *c, uint32_t a) { (void)c; (void)a; return 0; }
 static uint32_t ret0(CPU *c, uint32_t a) { (void)c; (void)a; return 0; }
 static uint32_t ret1(CPU *c, uint32_t a) { (void)c; (void)a; return 1; }
 
+
 static uint32_t user_GetSteamID(CPU *c, uint32_t a) {      /* returns CSteamID by hidden pointer (first argument) */
     (void)c;
     W32(ARG(0), STEAM_ID_LO);
@@ -100,7 +106,104 @@ static uint32_t stats_GetAchievement(CPU *c, uint32_t a) { (void)c; if (ARG(1)) 
 #define NSLOTS 96
 static HleFn t_user[NSLOTS] = {[1] = ret1, [2] = user_GetSteamID};                 /* BLoggedOn, GetSteamID */
 static HleFn t_friends[NSLOTS] = {[0] = friends_GetPersonaName};
-static HleFn t_utils[NSLOTS] = {[9] = utils_GetAppID, [5] = utils_GetIPCountry};
+static uint32_t utils_GetServerRealTime(CPU *c, uint32_t a) { (void)c; (void)a; return (uint32_t)time(NULL); }
+static HleFn t_utils[NSLOTS] = {[3] = utils_GetServerRealTime, [4] = utils_GetIPCountry, [9] = utils_GetAppID};
+
+/* ---- ISteamRemoteStorage012 as local files (~/.local/share/usfiv-pc/remote/<name>) ---- */
+static void rs_path(uint32_t name, char *out, size_t n) {
+    char nm[256];
+    snprintf(nm, sizeof nm, "%s", STR(name));
+    for (char *q = nm; *q; q++) if (*q == '/' || *q == '\\') *q = '_';
+    snprintf(out, n, "%s/.local/share/usfiv-pc/remote", getenv("HOME"));
+    mkdir(out, 0755);
+    size_t l = strlen(out);
+    snprintf(out + l, n - l, "/%s", nm);
+}
+static uint32_t rs_write(CPU *c, uint32_t a) {
+    (void)c;
+    char p[512];
+    rs_path(ARG(0), p, sizeof p);
+    FILE *f = fopen(p, "wb");
+    if (!f) return 0;
+    size_t w = fwrite(HOST(ARG(1)), 1, ARG(2), f);
+    fclose(f);
+    usf_log("Steam cloud write %s (%u bytes)\n", p, ARG(2));
+    return w == ARG(2);
+}
+static uint32_t rs_read(CPU *c, uint32_t a) {
+    (void)c;
+    char p[512];
+    rs_path(ARG(0), p, sizeof p);
+    FILE *f = fopen(p, "rb");
+    if (!f) return 0;
+    size_t r = fread(HOST(ARG(1)), 1, ARG(2), f);
+    fclose(f);
+    return (uint32_t)r;
+}
+static uint32_t rs_size(CPU *c, uint32_t a) {
+    (void)c;
+    char p[512];
+    struct stat st;
+    rs_path(ARG(0), p, sizeof p);
+    return stat(p, &st) ? 0u : (uint32_t)st.st_size;
+}
+static uint32_t rs_exists(CPU *c, uint32_t a) {
+    (void)c;
+    char p[512];
+    struct stat st;
+    rs_path(ARG(0), p, sizeof p);
+    return stat(p, &st) == 0;
+}
+static uint32_t rs_delete(CPU *c, uint32_t a) { (void)c; char p[512]; rs_path(ARG(0), p, sizeof p); return unlink(p) == 0; }
+static uint32_t rs_timestamp(CPU *c, uint32_t a) {
+    (void)c;
+    char p[512];
+    struct stat st;
+    rs_path(ARG(0), p, sizeof p);
+    if (stat(p, &st)) { c->edx = 0; return 0; }
+    c->edx = 0;                                                /* int64: edx:eax */
+    return (uint32_t)st.st_mtime;
+}
+static uint32_t rs_quota(CPU *c, uint32_t a) { (void)c; W32(ARG(0), 100u << 20); W32(ARG(1), 90u << 20); return 1; }
+static uint32_t rs_count(CPU *c, uint32_t a) {
+    (void)c; (void)a;
+    char d[512];
+    snprintf(d, sizeof d, "%s/.local/share/usfiv-pc/remote", getenv("HOME"));
+    DIR *dir = opendir(d);
+    uint32_t n = 0;
+    if (dir) { struct dirent *e; while ((e = readdir(dir))) if (e->d_name[0] != '.') n++; closedir(dir); }
+    return n;
+}
+static uint32_t rs_name_and_size(CPU *c, uint32_t a) {
+    (void)c;
+    static uint32_t buf;
+    if (!buf) buf = gmalloc(260);
+    char d[512];
+    snprintf(d, sizeof d, "%s/.local/share/usfiv-pc/remote", getenv("HOME"));
+    DIR *dir = opendir(d);
+    uint32_t i = 0;
+    W8(buf, 0);
+    if (ARG(1)) W32(ARG(1), 0);
+    if (dir) {
+        struct dirent *e;
+        while ((e = readdir(dir))) {
+            if (e->d_name[0] == '.') continue;
+            if (i++ == ARG(0)) {
+                snprintf((char *)HOST(buf), 260, "%s", e->d_name);
+                char p[800];
+                struct stat st;
+                snprintf(p, sizeof p, "%s/%s", d, e->d_name);
+                if (ARG(1) && !stat(p, &st)) W32(ARG(1), (uint32_t)st.st_size);
+                break;
+            }
+        }
+        closedir(dir);
+    }
+    return buf;
+}
+static HleFn t_storage[NSLOTS] = {[0] = rs_write, [1] = rs_read, [2] = ret1, [3] = rs_delete, [10] = rs_exists,
+                                  [11] = ret1, [12] = rs_size, [13] = rs_timestamp, [15] = rs_count,
+                                  [16] = rs_name_and_size, [17] = rs_quota, [18] = ret1, [19] = ret1};
 static HleFn t_apps[NSLOTS] = {[0] = ret1, [1] = ret0, [2] = ret0, [3] = ret0, [4] = apps_GetCurrentGameLanguage,
                                [6] = ret1, [7] = ret1, [19] = ret1};              /* subscribed, DLC installed */
 static HleFn t_stats[NSLOTS] = {[0] = stats_RequestCurrentStats, [1] = stats_GetStat, [2] = stats_GetStat,
@@ -117,7 +220,7 @@ uint32_t x_SteamFriends(CPU *c, uint32_t a) { (void)c; (void)a; return get(&o_fr
 uint32_t x_SteamUtils(CPU *c, uint32_t a) { (void)c; (void)a; return get(&o_utils, "ISteamUtils006", t_utils); }
 uint32_t x_SteamApps(CPU *c, uint32_t a) { (void)c; (void)a; return get(&o_apps, "ISteamApps006", t_apps); }
 uint32_t x_SteamUserStats(CPU *c, uint32_t a) { (void)c; (void)a; return get(&o_stats, "ISteamUserStats011", t_stats); }
-uint32_t x_SteamRemoteStorage(CPU *c, uint32_t a) { (void)c; (void)a; return get(&o_storage, "ISteamRemoteStorage012", t_none); }
+uint32_t x_SteamRemoteStorage(CPU *c, uint32_t a) { (void)c; (void)a; return get(&o_storage, "ISteamRemoteStorage012", t_storage); }
 uint32_t x_SteamMatchmaking(CPU *c, uint32_t a) { (void)c; (void)a; return get(&o_mm, "ISteamMatchmaking009", t_none); }
 uint32_t x_SteamNetworking(CPU *c, uint32_t a) { (void)c; (void)a; return get(&o_net, "ISteamNetworking005", t_none); }
 uint32_t x_SteamClient(CPU *c, uint32_t a) { (void)c; (void)a; return get(&o_client, "ISteamClient012", t_none); }

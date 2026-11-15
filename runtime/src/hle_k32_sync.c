@@ -62,6 +62,7 @@ typedef struct {
     int count, max;            /* semaphores */
     pthread_t owner;           /* mutexes */
     int owned, recursion;
+    uint32_t pulses;           /* PulseEvent count: a waiter that saw it change was released */
 } Waitable;
 
 static pthread_mutex_t wlock = PTHREAD_MUTEX_INITIALIZER;
@@ -100,8 +101,8 @@ static uint32_t set_event(uint32_t h, int state, int pulse) {
     if (!w) return 0;
     pthread_mutex_lock(&wlock);
     w->signaled = state;
+    if (pulse) { w->pulses++; w->signaled = 0; }   /* releases the threads waiting now (see wait_many) */
     pthread_cond_broadcast(&wcond);
-    if (pulse) w->signaled = 0;
     pthread_mutex_unlock(&wlock);
     return 1;
 }
@@ -172,12 +173,15 @@ static uint32_t wait_many(uint32_t n, uint32_t handles_addr, int all, uint32_t m
     struct timespec ts;
     if (ms != 0xFFFFFFFFu) deadline(&ts, ms);
     pthread_mutex_lock(&wlock);
+    uint32_t snap[64];
+    for (uint32_t i = 0; i < n && i < 64; i++) { Waitable *w = wget(R32(handles_addr + 4u * i)); snap[i] = w ? w->pulses : 0; }
     for (;;) {
         int got = -1, all_ok = 1;
         for (uint32_t i = 0; i < n; i++) {
             Waitable *w = wget(R32(handles_addr + 4u * i));
             if (!w) continue;
-            if (ready(w, 0)) { if (got < 0) got = (int)i; } else all_ok = 0;
+            if (ready(w, 0) || (i < 64 && w->kind == H_EVENT && w->pulses != snap[i])) { if (got < 0) got = (int)i; }
+            else all_ok = 0;
         }
         if (!all && got >= 0) {
             ready(wget(R32(handles_addr + 4u * (uint32_t)got)), 1);
@@ -279,3 +283,6 @@ uint32_t x_timeKillEvent(CPU *c, uint32_t a) {
     if (ARG(0) < 64 && timers[ARG(0)]) { timers[ARG(0)]->stop = 1; timers[ARG(0)] = NULL; }
     return 0;
 }
+
+/* SetEvent by handle for the runtime's own threads (the audio mixer's notifications) */
+int k32_set_event_handle(uint32_t h) { return (int)set_event(h, 1, 0); }

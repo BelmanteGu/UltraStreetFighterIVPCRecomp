@@ -7,6 +7,7 @@
  * What it does not do: other image formats (PNG/JPG/TGA/BMP fail with D3DXERR_INVALIDDATA), format conversion or
  * resizing (the file's own format and size are used), D3DXAssembleShader (fails; the game's fallback is logged).
  */
+#include <stdlib.h>
 #include <string.h>
 
 #include "d3d9.h"
@@ -110,17 +111,37 @@ uint32_t x_D3DXLoadSurfaceFromMemory(CPU *c, uint32_t a) {
     return 0;
 }
 
+uint32_t *d3d_assemble(const char *src, uint32_t len, uint32_t *ntok, char *err, size_t errn);
+
+/* ID3DXBuffer holding the bytecode: QueryInterface, AddRef, Release, GetBufferPointer, GetBufferSize */
+static uint32_t xb_ok(CPU *c, uint32_t a) { (void)c; (void)a; return 0; }
+static uint32_t xb_ptr(CPU *c, uint32_t a) { (void)c; return R32(ARG(0) + 8); }
+static uint32_t xb_size(CPU *c, uint32_t a) { (void)c; return R32(ARG(0) + 12); }
+static HleFn vt_xbuf[5] = {xb_ok, xb_ok, xb_ok, xb_ptr, xb_size};
+static const uint8_t na_xbuf[5] = {3, 1, 1, 1, 1};
+static uint32_t vt_xbuf_guest;
+
+/* (src, len, defines, include, flags, ppShader, ppErrors) */
 uint32_t x_D3DXAssembleShader(CPU *c, uint32_t a) {
     (void)c;
-    char head[200];
-    uint32_t n = ARG(1) < sizeof head - 1 ? ARG(1) : (uint32_t)sizeof head - 1;
-    memcpy(head, HOST(ARG(0)), n);
-    head[n] = 0;
-    for (char *s = head; *s; s++) if (*s == '\n' || *s == '\r') *s = ' ';
-    usf_log("D3DXAssembleShader (%u bytes): \"%s...\" not supported yet\n", ARG(1), head);
-    if (ARG(5)) W32(ARG(5), 0);
+    char err[160] = "";
+    uint32_t ntok = 0;
+    uint32_t *tok = d3d_assemble((const char *)HOST(ARG(0)), ARG(1), &ntok, err, sizeof err);
     if (ARG(6)) W32(ARG(6), 0);
-    return 0x80004005u;
+    if (!tok) {
+        fprintf(stderr, "usf: D3DXAssembleShader failed: %s\n--- source ---\n%.*s\n---\n", err, (int)ARG(1), (const char *)HOST(ARG(0)));
+        if (ARG(5)) W32(ARG(5), 0);
+        return 0x80004005u;
+    }
+    if (!vt_xbuf_guest) vt_xbuf_guest = R32(obj_new_n("ID3DXBuffer", 5, vt_xbuf, na_xbuf, 16));
+    uint32_t data = gmalloc(ntok * 4), b = gcalloc(16);
+    memcpy(HOST(data), tok, ntok * 4);
+    free(tok);
+    W32(b, vt_xbuf_guest);
+    W32(b + 8, data);
+    W32(b + 12, ntok * 4);
+    if (ARG(5)) W32(ARG(5), b);
+    return 0;
 }
 
 /* version.dll / XInput battery: "not available" */

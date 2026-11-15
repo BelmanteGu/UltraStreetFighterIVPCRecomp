@@ -246,6 +246,7 @@ uint32_t k32_GetModuleHandleW(CPU *c, uint32_t a) {
 
 static uint32_t module_name(uint32_t h, char *out, size_t n) {
     if (h == 0 || h == g_image_base) return (uint32_t)snprintf(out, n, "C:\\USFIV\\SSFIV.exe");
+    if (h && h == module_base("cryptopp.dll")) return (uint32_t)snprintf(out, n, "C:\\USFIV\\cryptopp.dll");   /* its self-check reads it */
     return (uint32_t)snprintf(out, n, "C:\\Windows\\System32\\module.dll");
 }
 
