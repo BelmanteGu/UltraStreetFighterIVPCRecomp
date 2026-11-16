@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>USFIV Arcade Pad</title>
+<!-- Mockup of the touch controls as an arcade stick (bat-top lever, eight Vewlix buttons), over a fight, to agree on
+     the look before TouchPad.java is rewritten. Open from the repository (it reads docs/media and the app's fonts). -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;800&display=swap">
+<style>
+:root{--plate:rgba(20,14,13,.82);--r:22px}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:#111;color:#f6efe6;font:15px/1.4 Montserrat,system-ui,sans-serif}
+body{padding:16px;max-width:1400px;margin:0 auto}
+header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
+header h1{font:800 24px Montserrat;margin:0 12px 0 0}
+.grp{display:flex;gap:4px;align-items:center;background:#1c1617;border:1px solid #3a2a2c;border-radius:10px;padding:4px 8px}
+.grp button{background:transparent;color:#f6efe6;border:0;border-radius:7px;padding:6px 10px;font:inherit;cursor:pointer}
+.grp button.on{background:#c8141a}
+.grp label{display:flex;gap:6px;align-items:center;font-size:13px}
+input[type=range]{width:90px;accent-color:#c8141a}
+#fit{position:relative;width:100%;aspect-ratio:2340/1080;border-radius:28px;overflow:hidden;border:6px solid #000;box-shadow:0 0 0 2px #333;background:#000}
+#stage{position:absolute;left:0;top:0;width:1170px;height:540px;transform-origin:0 0;overflow:hidden;user-select:none;touch-action:none;
+  background:#000 url(../media/m11-219-fight.jpg) center/cover no-repeat}
+#pad{position:absolute;inset:0}
+/* the plates behind the lever and the buttons (optional), like the stick's panels */
+.plate{position:absolute;border-radius:var(--r);background:rgba(28,26,30,.42);box-shadow:inset 0 1px 0 rgba(255,255,255,.08)}
+/* the lever: a round gate with the bat top (black ball) */
+#gate{position:absolute;width:188px;height:188px;border-radius:50%;
+  background:radial-gradient(circle,rgba(235,235,230,.42) 0 46%,rgba(200,200,196,.32) 47% 62%,rgba(150,150,150,.22) 63% 100%);
+  box-shadow:inset 0 2px 6px rgba(0,0,0,.4),0 0 0 2px rgba(255,255,255,.12)}
+#shaft{position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px;border-radius:50%;background:#bfc3c8;box-shadow:0 0 0 3px rgba(0,0,0,.35)}
+#ball{position:absolute;left:50%;top:50%;width:76px;height:76px;margin:-38px;border-radius:50%;transition:transform .05s;
+  background:radial-gradient(circle at 36% 30%,#8a8d93 0,#2a2b2f 28%,#0b0b0d 62%,#000 100%);box-shadow:0 10px 14px rgba(0,0,0,.55)}
+/* the buttons: red caps in a darker bezel (Sanwa style) */
+.btn{position:absolute;width:76px;height:76px;margin:-38px;border-radius:50%;display:grid;place-items:center;cursor:pointer;
+  background:radial-gradient(circle,#5a0508 0 64%,#3a0305 65% 100%);box-shadow:0 6px 10px rgba(0,0,0,.5)}
+.btn .cap{width:62px;height:62px;border-radius:50%;display:grid;place-items:center;transition:transform .05s,filter .05s;
+  background:radial-gradient(circle at 40% 30%,#ff8a84 0,#ee2a2e 26%,#c4121a 60%,#8e0a10 100%);
+  box-shadow:inset 0 -4px 6px rgba(0,0,0,.35),inset 0 3px 3px rgba(255,255,255,.25)}
+.btn.blue .cap{background:radial-gradient(circle at 40% 30%,#9cc8ff 0,#3a8ef0 26%,#1d5fc4 60%,#0f3a80 100%)}
+.btn.orange .cap{background:radial-gradient(circle at 40% 30%,#ffd09a 0,#f7931e 26%,#d96a12 60%,#8a3a08 100%)}
+.btn.dark .cap{background:radial-gradient(circle at 40% 30%,#8a8d93 0,#3a3b40 30%,#1a1b1e 70%,#0b0b0d 100%)}
+.btn.down .cap{transform:scale(.9);filter:brightness(1.35)}
+.btn b{font:800 15px/1 Montserrat,sans-serif;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.7);text-align:center}
+.btn small{display:block;font:800 10px Montserrat,sans-serif;opacity:.85;margin-top:2px}
+/* the small ones: START / BACK like the stick's grey keys, MENU in the launcher's red */
+.key{position:absolute;height:28px;padding:0 16px;margin-top:-14px;border-radius:14px;display:grid;place-items:center;cursor:pointer;
+  font:800 11px Montserrat,sans-serif;letter-spacing:.06em;color:#222;background:linear-gradient(#f2f2ee,#c9cac6);box-shadow:0 3px 6px rgba(0,0,0,.45)}
+.key.menu{color:#fff;background:linear-gradient(#e0262a,#8a0b0e)}
+.key.down{filter:brightness(.8)}
+.note{color:#c9b7a6;margin:10px 2px 0;font-size:14px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Arcade pad</h1>
+  <div class="grp"><span>Botões</span><button data-n="8" class="on">8 (3P / 3K)</button><button data-n="6">6</button></div>
+  <div class="grp"><span>Cor</span><button data-c="red" class="on">Vermelho</button><button data-c="pk">Soco azul / chute laranja</button><button data-c="dark">Preto</button></div>
+  <div class="grp"><label><input type="checkbox" id="plates" checked> Base da alavanca</label><label><input type="checkbox" id="letters" checked> Letras do Xbox</label></div>
+  <div class="grp"><label>Opacidade <input type="range" id="op" min="30" max="100" step="5" value="85"></label><label>Tamanho <input type="range" id="sz" min="70" max="130" step="5" value="100"></label></div>
+</header>
+<div id="fit"><div id="stage"><div id="pad"></div></div></div>
+<p class="note">Arraste a alavanca (8 direções, como um arcade: só estes ângulos contam para os golpes especiais) e toque nos botões.
+Vewlix: em cima LP · MP · HP · 3P, embaixo LK · MK · HK · 3K (3P = os três socos, 3K = os três chutes). As posições continuam editáveis nas Opções.</p>
+<script>
+const $=q=>document.querySelector(q);
+let N=8,C="red",PLATES=true,LETTERS=true,OP=.85,SZ=1;
+/* Vewlix: each column a little lower than the previous one past the second, the bottom row 86 under the top */
+const COLS=[[0,24],[84,0],[170,8],[256,18]];
+const TOP=["LP","MP","HP","3P"],BOT=["LK","MK","HK","3K"];
+const XB={LP:"X",MP:"Y",HP:"RB","3P":"LB",LK:"A",MK:"B",HK:"RT","3K":"LT"};
+function layout(){
+  const s=SZ,pad=$("#pad"),cols=COLS.slice(0,N/2);
+  const bx=1170-60*s-(cols[cols.length-1][0])*s-38*s, by=540-196*s;           /* top-left button centre */
+  const gx=150*s+40, gy=540-168*s;                                             /* lever centre */
+  let h="";
+  if(PLATES){
+    h+=`<div class="plate" style="left:${gx-118*s}px;top:${gy-118*s}px;width:${236*s}px;height:${236*s}px;border-radius:50%"></div>`;
+  }
+  h+=`<div id="gate" style="left:${gx-94}px;top:${gy-94}px;transform:scale(${s})"><div id="shaft"></div><div id="ball"></div></div>`;
+  const col=(i,row)=>C==="red"?"":C==="dark"?"dark":row===0?"blue":"orange";
+  cols.forEach(([x,y],i)=>{
+    [[TOP[i],0],[BOT[i],86]].forEach(([n,dy],row)=>{
+      h+=`<div class="btn ${col(i,row)}" data-n="${n}" style="left:${bx+x*s}px;top:${by+(y+dy)*s}px;transform:scale(${s})"><div class="cap"><b>${n}${LETTERS?`<small>${XB[n]}</small>`:""}</b></div></div>`;
+    });
+  });
+  h+=`<div class="key" data-n="BACK" style="left:28px;top:30px">BACK</div><div class="key" data-n="START" style="left:960px;top:30px">START</div>`;
+  h+=`<div class="key menu" data-n="MENU" style="left:1080px;top:30px">MENU</div>`;
+  pad.innerHTML=h;pad.style.opacity=OP;
+  bind(gx,gy,s);
+}
+function bind(gx,gy,s){
+  document.querySelectorAll(".btn,.key").forEach(b=>{
+    b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);b.classList.add("down")};
+    b.onpointerup=b.onpointercancel=()=>b.classList.remove("down");
+  });
+  const gate=$("#gate"),ball=$("#ball");
+  gate.onpointerdown=e=>{
+    gate.setPointerCapture(e.pointerId);
+    const sc=$("#fit").clientWidth/1170,r=gate.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;
+    const move=m=>{
+      const dx=(m.clientX-cx)/sc,dy=(m.clientY-cy)/sc,d=Math.hypot(dx,dy);
+      if(d<22*s){ball.style.transform="";return}
+      const a=Math.round(Math.atan2(dy,dx)/(Math.PI/4))*(Math.PI/4);              /* snapped to 8 directions */
+      ball.style.transform=`translate(${Math.cos(a)*34}px,${Math.sin(a)*34}px)`;
+    };
+    move(e);gate.onpointermove=move;
+    gate.onpointerup=gate.onpointercancel=()=>{gate.onpointermove=null;ball.style.transform=""};
+  };
+}
+document.querySelectorAll("[data-n]").forEach(b=>{if(b.tagName==="BUTTON")b.onclick=()=>{N=+b.dataset.n;b.parentNode.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b));layout()}});
+document.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>{C=b.dataset.c;b.parentNode.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b));layout()});
+$("#plates").onchange=e=>{PLATES=e.target.checked;layout()};
+$("#letters").onchange=e=>{LETTERS=e.target.checked;layout()};
+$("#op").oninput=e=>{OP=e.target.value/100;$("#pad").style.opacity=OP};
+$("#sz").oninput=e=>{SZ=e.target.value/100;layout()};
+function fit(){$("#stage").style.transform=`scale(${$("#fit").clientWidth/1170})`}
+addEventListener("resize",fit);fit();layout();
+</script>
+</body>
+</html>
