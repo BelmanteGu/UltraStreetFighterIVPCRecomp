@@ -68,8 +68,15 @@ int usf_screen_mode(int i, uint32_t *w, uint32_t *h) {
     const SDL_DisplayMode *m = SDL_GetDesktopDisplayMode(SDL_GetPrimaryDisplay());
     if (!m || m->w <= 0 || m->h <= 0) return 0;
     uint32_t dw = (uint32_t)(m->w > m->h ? m->w : m->h), dh = (uint32_t)(m->w > m->h ? m->h : m->w);   /* landscape */
-    static const uint32_t lines[4] = {720, 540, 900, 1080};
-    if (i < 0 || i >= 4 || lines[i] > dh) return 0;
+    /* USF_LINES (the app's Resolution scale): that height first; the others follow (the game's own list) */
+    static const uint32_t all[6] = {270, 360, 540, 720, 900, 1080};
+    uint32_t first = getenv("USF_LINES") ? (uint32_t)atoi(getenv("USF_LINES")) : 720, lines[6];
+    int n = 0, known = 0;
+    for (int k = 0; k < 6; k++) known |= all[k] == first;
+    if (!known) first = 720;
+    lines[n++] = first;
+    for (int k = 0; k < 6; k++) if (all[k] != first) lines[n++] = all[k];
+    if (i < 0 || i >= 6 || lines[i] > dh) return 0;
     *h = lines[i];
     *w = (uint32_t)((uint64_t)lines[i] * dw / dh + 7) & ~7u;
     return 1;

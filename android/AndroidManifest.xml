@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- USFIV PC Recomp for Android: the launcher picks the user's own game folder (or a .zip of it); the game runs
-     natively (libmain.so: the recompiled game + the runtime, SDL3, Vulkan 1.1). -->
+<!-- USFIV PC Recomp for Android: the home screen (the CoD2 / Diablo III ports' shared design system) picks the user's
+     own game folder (or a .zip of it); the game runs natively (libmain.so: the recompiled game + the runtime, SDL3,
+     Vulkan 1.1). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="io.github.belmantegu.usfivpc"
-    android:versionCode="1"
-    android:versionName="0.1">
+    android:versionCode="3"
+    android:versionName="1.0">
 
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="34" />
 
@@ -19,7 +20,10 @@
     <uses-permission android:name="android.permission.VIBRATE" />
 
     <application
-        android:label="Ultra SFIV"
+        android:name=".UsfApplication"
+        android:label="@string/app_name"
+        android:isGame="true"
+        android:appCategory="game"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"
         android:hardwareAccelerated="true"
@@ -31,7 +35,6 @@
             android:name=".LauncherActivity"
             android:exported="true"
             android:screenOrientation="sensorLandscape"
-            android:launchMode="singleTop"
             android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|navigation">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -43,9 +46,22 @@
             android:name=".GameActivity"
             android:exported="false"
             android:screenOrientation="sensorLandscape"
-            android:launchMode="singleTask"
-            android:process=":game"
+            android:launchMode="singleInstance"
             android:configChanges="layoutDirection|locale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation"
             android:preferMinimalPostProcessing="true" />
+        <!-- Restarts the game's process to apply the changed settings, or goes back to the home screen (its own process). -->
+        <activity
+            android:name=".RestartActivity"
+            android:exported="false"
+            android:process=":restart"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!-- Save diagnostics, Share: hands the ZIP in cache/share/ to the app the player picks (read-only, per intent). -->
+        <provider
+            android:name="io.github.belmantegu.ds.android.ShareProvider"
+            android:authorities="io.github.belmantegu.usfivpc.dsshare"
+            android:exported="false"
+            android:grantUriPermissions="true" />
     </application>
 </manifest>

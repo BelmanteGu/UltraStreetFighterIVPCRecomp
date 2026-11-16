@@ -1,0 +1,121 @@
+/* Android: keep the game's threads on the fast cores and their clocks up.
+ *
+ * Why: the game's threads work one after the other within a frame (each waits for the previous one), so no core is
+ * busy all the time; the phone's governor then keeps the cores it runs on at a low clock (measured on the Galaxy
+ * S23: the mid cores at 1.79 of 2.8 GHz, the prime core at 0.86 of 3.36 GHz, 37 fps with the GPU never waited for).
+ * What it does: every game thread (CreateThread, and the main thread) is kept off the little cores
+ * (sched_setaffinity to the cores whose top clock is above the lowest cluster's), and a performance hint session
+ * (ADPF, API 33+, looked up with dlsym) is told the frame target (16.7 ms) and each frame's real duration, so the
+ * system raises the clocks when the frames are late. USF_NO_PERF=1 turns it off, USF_PERF_LOG=1 logs it.
+ * What it does not do: anything off Android (the functions are empty there).
+ */
+#define _GNU_SOURCE
+#include <stdint.h>
+
+void usf_perf_thread(void);
+void usf_perf_frame(void);
+
+#ifndef __ANDROID__
+void usf_perf_thread(void) {}
+void usf_perf_frame(void) {}
+#else
+#include <dlfcn.h>
+#include <pthread.h>
+#include <sched.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <time.h>
+#include <unistd.h>
+
+typedef void *(*GetManager)(void);
+typedef void *(*CreateSession)(void *manager, const int32_t *tids, size_t n, int64_t target_ns);
+typedef int (*ReportDuration)(void *session, int64_t ns);
+typedef int (*SetThreads)(void *session, const int32_t *tids, size_t n);
+typedef void (*CloseSession)(void *session);
+
+static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+static int32_t tids[64];
+static int ntids, session_tids, inited, off, logging;
+static cpu_set_t fast;
+static int have_fast;
+static void *session;
+static GetManager get_manager;
+static CreateSession create_session;
+static ReportDuration report;
+static SetThreads set_threads;
+static CloseSession close_session;
+static const int64_t TARGET_NS = 16666667;
+
+static long max_freq(int cpu) {
+    char p[96];
+    snprintf(p, sizeof p, "/sys/devices/system/cpu/cpu%d/cpufreq/cpuinfo_max_freq", cpu);
+    FILE *f = fopen(p, "r");
+    long v = 0;
+    if (f) { if (fscanf(f, "%ld", &v) != 1) v = 0; fclose(f); }
+    return v;
+}
+
+static void init(void) {
+    inited = 1;
+    off = getenv("USF_NO_PERF") != NULL;
+    logging = getenv("USF_PERF_LOG") != NULL;
+    if (off) return;
+    long fq[32], lo = 0;
+    int n = 0;
+    for (int i = 0; i < 32; i++) { fq[i] = max_freq(i); if (fq[i] > 0) { n = i + 1; if (!lo || fq[i] < lo) lo = fq[i]; } }
+    CPU_ZERO(&fast);
+    for (int i = 0; i < n; i++) if (fq[i] > lo) { CPU_SET(i, &fast); have_fast = 1; }
+    void *lib = dlopen("libandroid.so", RTLD_NOW);
+    if (lib) {
+        get_manager = (GetManager)dlsym(lib, "APerformanceHint_getManager");
+        create_session = (CreateSession)dlsym(lib, "APerformanceHint_createSession");
+        report = (ReportDuration)dlsym(lib, "APerformanceHint_reportActualWorkDuration");
+        set_threads = (SetThreads)dlsym(lib, "APerformanceHint_setThreads");
+        close_session = (CloseSession)dlsym(lib, "APerformanceHint_closeSession");
+    }
+    fprintf(stderr, "usf: perf: %d cores, fast-core mask %s, ADPF %s\n", n, have_fast ? "set" : "none",
+            get_manager && create_session && report ? "available" : "not available");
+}
+
+/* Called first thing on each game thread (and once on the main thread). */
+void usf_perf_thread(void) {
+    pthread_mutex_lock(&lock);
+    if (!inited) init();
+    if (!off) {
+        int32_t tid = gettid();
+        if (have_fast && sched_setaffinity(0, sizeof fast, &fast) != 0 && logging)
+            fprintf(stderr, "usf: perf: affinity of %d refused\n", tid);
+        if (ntids < 64) tids[ntids++] = tid;
+        if (logging) fprintf(stderr, "usf: perf: thread %d on the fast cores\n", tid);
+    }
+    pthread_mutex_unlock(&lock);
+}
+
+static int64_t now_ns(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (int64_t)ts.tv_sec * 1000000000LL + ts.tv_nsec;
+}
+
+/* Called at each Present: the frame's duration goes to the hint session (made, or given the new threads, here). */
+void usf_perf_frame(void) {
+    static int64_t last;
+    if (off || !report) { if (!inited) { pthread_mutex_lock(&lock); if (!inited) init(); pthread_mutex_unlock(&lock); } return; }
+    int64_t t = now_ns(), d = last ? t - last : 0;
+    last = t;
+    pthread_mutex_lock(&lock);
+    if (ntids != session_tids) {                                /* threads were added since the session was made */
+        if (session && set_threads && set_threads(session, tids, (size_t)ntids) == 0) session_tids = ntids;
+        else {
+            if (session && close_session) close_session(session);
+            void *m = get_manager ? get_manager() : NULL;
+            session = m ? create_session(m, tids, (size_t)ntids, TARGET_NS) : NULL;
+            session_tids = ntids;
+            fprintf(stderr, "usf: perf: hint session for %d threads %s\n", ntids, session ? "made" : "refused");
+        }
+    }
+    void *s = session;
+    pthread_mutex_unlock(&lock);
+    if (s && d > 0 && d < 1000000000LL) report(s, d);
+}
+#endif

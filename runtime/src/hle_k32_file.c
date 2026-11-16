@@ -466,7 +466,8 @@ uint32_t k32_GetPrivateProfileStringA(CPU *c, uint32_t a) {
     uint32_t rw, rh;
     if (want_k && !strcasecmp(want_s, "DISPLAY") && !strcasecmp(want_k, "Resolution") && usf_screen_mode(0, &rw, &rh)) {
         int ok = 0;                                                          /* keep a screen-shaped choice (the */
-        for (int i = 0; i < 4; i++) {                                        /* game's own RESOLUTION option)    */
+        for (int i = 0; i < 6 && !getenv("USF_LINES"); i++) {              /* game's own RESOLUTION option;    */
+            /* the app's Resolution scale (USF_LINES) always wins */
             char m[32];
             if (usf_screen_mode(i, &rw, &rh)) { snprintf(m, sizeof m, "%ux%u", rw, rh); ok |= !strcmp(m, val); }
         }

@@ -3,6 +3,25 @@
 Dated entries, newest first. Each entry says what was done, what was verified (and where) and links its study and
 screenshots.
 
+## 2026-11-15: M14, the Android launcher in the game's style; pause menu and options in game
+
+- The launcher is the approved mockup ([mockups/launcher.html](mockups/launcher.html)) drawn natively on the S23
+  (`HomeView`, `OptionsView`, `StatsView`, `EditorView`, `PauseView`, `FpsView`, `Look`): the game's menu style
+  (Montserrat capitals, the red brush gradient under the selection, OPTIONS / PAUSE in brush letters, one plate
+  radius, A / B glyphs with their letter centred), PROJETO BELMANTE box (opens the YouTube channel after a confirm),
+  version 1.0. Every screen takes touch, controllers and keyboards (D-pad / stick, A, B, LB / RB).
+- Options: language (Automatic / English / Português, switched at once: `Texts.java`), anime movies
+  (`USF_NO_MOVIES`), resolution scale 270p-1080p (`USF_LINES`: the runtime's screen-shaped mode list now has 270 and
+  360 lines and the app's choice wins over the game's), FPS counter (fed by the runtime's `[perf]` lines, tag
+  `UsfPerf`), the touch pad's settings and the drag editor (`TouchLayout`: positions as screen fractions), saves,
+  game folder, diagnostics.
+- In game: MENU / BACK / Guide open PAUSE (resume, options, button positions, restart to apply when a restart-only
+  setting changed, home screen); in-game options show GAME and CONTROLS with a RESTART badge.
+- Verified on the S23: every screen above; 270p ran as a 592x270 device; the counter read 58-60 fps in the menus.
+- Screenshots: `media/m14-home.jpg`, `media/m14-home-pt.jpg`, `media/m14-options-game.jpg`,
+  `media/m14-options-controls.jpg`, `media/m14-options-about.jpg`, `media/m14-options-pt.jpg`, `media/m14-editor.jpg`,
+  `media/m14-pause.jpg`, `media/m14-ingame-options.jpg`, `media/m14-editor-ingame.jpg`, `media/m14-touch-arcade.jpg`.
+
 ## 2026-11-15: M13, renderer CPU cost down; player 1 on XInput with the game's Xbox hints
 
 - Measured on the PC first (fps line: cpu, draws, GPU wait, worst frame). Static vertex and index buffers live on the

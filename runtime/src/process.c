@@ -107,9 +107,12 @@ typedef struct {
 
 static __thread Thread *self_thread;
 
+void usf_perf_thread(void);   /* android_perf.c: the fast cores and the frame-time hints (empty off Android) */
+void usf_perf_frame(void);
 static void *thread_main(void *p) {
     Thread *t = p;
     self_thread = t;
+    usf_perf_thread();
     pthread_mutex_lock(&t->m);
     while (t->suspended) pthread_cond_wait(&t->cv, &t->m);
     pthread_mutex_unlock(&t->m);
@@ -360,6 +363,7 @@ static void android_log(void) {
 int main(int argc, char **argv) {
 #ifdef __ANDROID__
     android_log();
+    usf_perf_thread();                                       /* the main thread runs the game too */
 #endif
     g_headless = getenv("USF_HEADLESS") != NULL;
     if (g_headless) setenv("SDL_AUDIO_DRIVER", "dummy", 1);   /* sound is mixed (and can be dumped) but not played */

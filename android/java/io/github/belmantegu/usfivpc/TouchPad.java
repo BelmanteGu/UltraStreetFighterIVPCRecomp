@@ -3,11 +3,14 @@ package io.github.belmantegu.usfivpc;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.RadialGradient;
+import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.util.SparseArray;
+import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
@@ -15,115 +18,216 @@ import android.view.View;
 import org.libsdl.app.SDLActivity;
 
 /**
- * Touch controls over the game, in the colours of its HUD: a stick on the left (8 directions), the six attack
- * buttons on the right (LP MP HP over LK MK HK, as the arcade panel), START and BACK at the top. Each button is a
- * key the runtime already maps for player 1 (arrows, U I O / J K L, Enter, Escape), sent through SDL.
+ * Touch controls over the game as an arcade stick (docs/mockups/touchpad.html): a bat-top lever on a round gate on
+ * the left (8 directions, snapped like a real stick: the angles special moves need), eight red buttons in the Vewlix
+ * layout on the right (LP MP HP 3P over LK MK HK 3K; 3P / 3K press the three punches / kicks), START and BACK keys
+ * and MENU (the app's pause menu). Each button is a key the runtime maps for player 1 (arrows, U I O / J K L,
+ * Enter, Escape), sent through SDL. Where each control sits, its size, opacity, the vibration and the Xbox letters
+ * come from TouchLayout (preferences "controls", written by the Options and the Button positions editor).
  */
 final class TouchPad extends View {
-    private static final int[] ATTACK_KEYS = {KeyEvent.KEYCODE_U, KeyEvent.KEYCODE_I, KeyEvent.KEYCODE_O,
-                                               KeyEvent.KEYCODE_J, KeyEvent.KEYCODE_K, KeyEvent.KEYCODE_L};
-    private static final String[] ATTACK_NAMES = {"LP", "MP", "HP", "LK", "MK", "HK"};
-    /* the Xbox button each one is (the game's hints show Xbox buttons), with the controller's colours */
-    private static final String[] PAD_NAMES = {"X", "Y", "RB", "A", "B", "RT"};
-    private static final int[] PAD_COLORS = {Color.rgb(0x2E, 0x6D, 0xE0), Color.rgb(0xE8, 0xB4, 0x10), Color.rgb(0xB8, 0xBA, 0xC0),
-                                             Color.rgb(0x2E, 0xA0, 0x3C), Color.rgb(0xD0, 0x22, 0x22), Color.rgb(0xB8, 0xBA, 0xC0)};
+    /* the same keys as TouchLayout (kept here for the callers that name them through TouchPad) */
+    static final String PREFS = TouchLayout.PREFS;
+    static final String KEY_VISIBLE = TouchLayout.KEY_VISIBLE, KEY_OPACITY = TouchLayout.KEY_OPACITY,
+            KEY_SCALE = TouchLayout.KEY_SCALE, KEY_AUTOHIDE = TouchLayout.KEY_AUTOHIDE;
+
+    interface SettingsListener { void onOpenSettings(); }
+
+    /* 0-7 the attacks (TouchLayout.NAMES[1..8]), 8 START, 9 BACK, 10 MENU */
+    private static final String[] NAMES = {"LP", "MP", "HP", "3P", "LK", "MK", "HK", "3K", "START", "BACK", "MENU"};
+    private static final String[] XBOX = {"X", "Y", "RB", "LB", "A", "B", "RT", "LT"};
+    private static final int[][] KEYS = {
+        {KeyEvent.KEYCODE_U}, {KeyEvent.KEYCODE_I}, {KeyEvent.KEYCODE_O}, {KeyEvent.KEYCODE_U, KeyEvent.KEYCODE_I, KeyEvent.KEYCODE_O},
+        {KeyEvent.KEYCODE_J}, {KeyEvent.KEYCODE_K}, {KeyEvent.KEYCODE_L}, {KeyEvent.KEYCODE_J, KeyEvent.KEYCODE_K, KeyEvent.KEYCODE_L},
+        {KeyEvent.KEYCODE_ENTER}, {KeyEvent.KEYCODE_ESCAPE}, {}};
     private static final int[] DIR_KEYS = {KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
                                             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT};
+    private static final int STICK = -1, NOTHING = -2, MENU = 10;
 
-    private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), ring = new Paint(Paint.ANTI_ALIAS_FLAG),
-            label = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final float[] bx = new float[8], by = new float[8];   /* 6 attacks, start, back */
-    private float br, sx, sy, sr;                                   /* button radius, stick centre and radius */
-    private final SparseArray<Integer> owner = new SparseArray<>();  /* pointer -> button index (-1 stick) */
-    private final boolean[] down = new boolean[8], dir = new boolean[4];
-    private float knobX, knobY;
+    private SettingsListener settings;
+    private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), text = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF rect = new RectF();
+    private final float[] bx = new float[11], by = new float[11];
+    private float u, gx, gy, gateR, ballR, bezelR, capR, keyH;
+    private int dirX, dirY;                                         /* the lever: -1 / 0 / 1 each */
+    private final SparseArray<Integer> owner = new SparseArray<>(); /* pointer -> button, STICK or NOTHING */
+    private final boolean[] down = new boolean[11], dir = new boolean[4];
+    private final int[] keyCount = new int[512];                    /* a key held by LP and 3P at once goes up once */
+    private boolean haptics = true, letters = true;
 
     TouchPad(Context ctx) {
         super(ctx);
-        ring.setStyle(Paint.Style.STROKE);
-        label.setColor(Color.WHITE);
-        label.setTextAlign(Paint.Align.CENTER);
-        label.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD_ITALIC));
-        label.setShadowLayer(4, 1, 2, Color.BLACK);
+        text.setTextAlign(Paint.Align.CENTER);
+        text.setColor(Color.WHITE);
+        Typeface face = null;
+        for (String n : new String[] {"montserrat_extrabold", "montserrat_800", "montserrat"}) {
+            int id = ctx.getResources().getIdentifier(n, "font", ctx.getPackageName());
+            if (id != 0) { face = ctx.getResources().getFont(id); break; }
+        }
+        /* Montserrat is a variable font: weight 800, upright, as the mockup's labels */
+        text.setTypeface(face != null ? face : Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
+        text.setFontVariationSettings("'wght' 800");
+        text.setShadowLayer(3, 0, 1, Color.argb(180, 0, 0, 0));
+    }
+
+    void setSettingsListener(SettingsListener l) { settings = l; }
+
+    /** After the Options or the editor changed something: opacity, size, positions, vibration, letters; nothing left pressed. */
+    void applyPreferences() {
+        Context c = getContext();
+        setAlpha(TouchLayout.opacity(c) / 100f);
+        haptics = TouchLayout.haptics(c);
+        letters = TouchLayout.letters(c);
+        releaseAll();
+        if (getWidth() > 0) layout(getWidth(), getHeight());
+        invalidate();
+    }
+
+    /** "Hide while a controller is connected". */
+    boolean autoHide() { return TouchLayout.autoHide(getContext()); }
+
+    /** Lets go of everything: on pause, focus loss and when the menu opens. */
+    void releaseAll() {
+        for (int i = 0; i < down.length; i++) press(i, false);
+        owner.clear();
+        setDir(0, 0);
+        invalidate();
     }
 
     @Override
-    protected void onSizeChanged(int w, int h, int ow, int oh) {
-        float u = Math.min(w, h) / 9f;
-        br = u * 0.62f;
-        sr = u * 1.55f; sx = u * 2.1f; sy = h - u * 2.2f; knobX = sx; knobY = sy;
-        float gx = w - u * 4.4f, gy = h - u * 3.0f;
-        for (int i = 0; i < 6; i++) { bx[i] = gx + (i % 3) * u * 1.45f + (i / 3) * u * 0.25f; by[i] = gy + (i / 3) * u * 1.45f; }
-        bx[6] = w / 2f + u * 1.2f; by[6] = u * 0.75f;      /* START */
-        bx[7] = w / 2f - u * 1.2f; by[7] = u * 0.75f;      /* BACK */
-        label.setTextSize(u * 0.36f);
-        ring.setStrokeWidth(u * 0.06f);
+    protected void onSizeChanged(int w, int h, int ow, int oh) { layout(w, h); }
+
+    private void layout(int w, int h) {
+        Context c = getContext();
+        float s = TouchLayout.scale(c) / 100f;
+        u = h / 540f;                                               /* one unit of the mockup's 1170 x 540 stage */
+        gateR = 94 * u * s; ballR = 38 * u * s; bezelR = 38 * u * s; capR = 31 * u * s; keyH = 28 * u;
+        float[] p = TouchLayout.px(c, "stick", w, h);
+        gx = p[0]; gy = p[1];
+        for (int i = 0; i < 11; i++) { p = TouchLayout.px(c, NAMES[i], w, h); bx[i] = p[0]; by[i] = p[1]; }
     }
 
     @Override
     protected void onDraw(Canvas c) {
-        /* the stick: a dark base with a silver ring, the knob in the HUD's orange */
+        drawLever(c);
+        for (int i = 0; i < 8; i++) drawButton(c, i);
+        for (int i = 8; i < 11; i++) drawKey(c, i);
+    }
+
+    private void drawLever(Canvas c) {
         fill.setShader(null);
-        fill.setColor(Color.argb(90, 0, 0, 0));
-        c.drawCircle(sx, sy, sr, fill);
-        ring.setColor(Color.argb(150, 0xC9, 0xCC, 0xD2));
-        c.drawCircle(sx, sy, sr, ring);
-        fill.setShader(new RadialGradient(knobX, knobY, sr * 0.45f, Color.argb(220, 0xF0, 0x7A, 0x1E), Color.argb(200, 0xC8, 0x1E, 0x12), Shader.TileMode.CLAMP));
-        c.drawCircle(knobX, knobY, sr * 0.42f, fill);
-        for (int i = 0; i < 8; i++) {
-            boolean small = i >= 6;
-            float r = small ? br * 0.62f : br;
-            int top = i < 3 ? Color.rgb(0x3A, 0x8E, 0xF0) : i < 6 ? Color.rgb(0xF0, 0x7A, 0x1E) : Color.rgb(0x9A, 0x9C, 0xA2);
-            int alpha = down[i] ? 235 : 120;
-            fill.setShader(new RadialGradient(bx[i], by[i] - r * 0.3f, r * 1.2f,
-                    Color.argb(alpha, Color.red(top), Color.green(top), Color.blue(top)), Color.argb(alpha, 10, 10, 14), Shader.TileMode.CLAMP));
-            c.drawCircle(bx[i], by[i], r, fill);
-            ring.setColor(Color.argb(down[i] ? 255 : 160, 0xC9, 0xCC, 0xD2));
-            c.drawCircle(bx[i], by[i], r, ring);
-            String t = i < 6 ? ATTACK_NAMES[i] : i == 6 ? "START" : "BACK";
-            float ts = label.getTextSize();
-            if (small) label.setTextSize(ts * 0.6f);
-            c.drawText(t, bx[i], by[i] + (i < 6 ? -r * 0.08f : label.getTextSize() * 0.35f), label);
-            if (small) label.setTextSize(ts);
-            if (i < 6) {                                       /* the Xbox button, small, under the name */
-                label.setTextSize(ts * 0.62f);
-                label.setColor(PAD_COLORS[i]);
-                c.drawText(PAD_NAMES[i], bx[i], by[i] + r * 0.55f, label);
-                label.setColor(Color.WHITE);
-                label.setTextSize(ts);
-            }
+        fill.setColor(Color.argb(107, 28, 26, 30));                 /* the base under the gate */
+        c.drawCircle(gx, gy, gateR * 1.26f, fill);
+        fill.setShader(new RadialGradient(gx, gy, gateR, new int[] {Color.argb(107, 235, 235, 230), Color.argb(107, 235, 235, 230),
+                Color.argb(82, 200, 200, 196), Color.argb(56, 150, 150, 150)}, new float[] {0, .46f, .62f, 1}, Shader.TileMode.CLAMP));
+        c.drawCircle(gx, gy, gateR, fill);
+        fill.setShader(null);
+        fill.setColor(Color.rgb(0xBF, 0xC3, 0xC8));                 /* the shaft */
+        c.drawCircle(gx, gy, 7 * u, fill);
+        float len = (float) Math.hypot(dirX, dirY), off = 34 * u * gateR / (94 * u);
+        float kx = gx + (len > 0 ? dirX / len * off : 0), ky = gy + (len > 0 ? dirY / len * off : 0);
+        fill.setColor(Color.argb(140, 0, 0, 0));                    /* the ball's shadow, then the ball */
+        c.drawCircle(kx, ky + 8 * u, ballR, fill);
+        fill.setShader(new RadialGradient(kx - ballR * .28f, ky - ballR * .4f, ballR * 1.4f,
+                new int[] {Color.rgb(0x8A, 0x8D, 0x93), Color.rgb(0x2A, 0x2B, 0x2F), Color.rgb(0x0B, 0x0B, 0x0D), Color.BLACK},
+                new float[] {0, .28f, .62f, 1}, Shader.TileMode.CLAMP));
+        c.drawCircle(kx, ky, ballR, fill);
+        fill.setShader(null);
+    }
+
+    private void drawButton(Canvas c, int i) {
+        float x = bx[i], y = by[i];
+        fill.setShader(null);
+        fill.setColor(Color.argb(128, 0, 0, 0));
+        c.drawCircle(x, y + 6 * u, bezelR, fill);                  /* shadow */
+        fill.setColor(Color.rgb(0x5A, 0x05, 0x08));
+        c.drawCircle(x, y, bezelR, fill);                          /* the bezel */
+        float r = capR * (down[i] ? .9f : 1f);
+        int[] cap = down[i]
+                ? new int[] {Color.rgb(0xFF, 0xB0, 0xA8), Color.rgb(0xFF, 0x4A, 0x46), Color.rgb(0xE4, 0x22, 0x28), Color.rgb(0xAA, 0x12, 0x16)}
+                : new int[] {Color.rgb(0xFF, 0x8A, 0x84), Color.rgb(0xEE, 0x2A, 0x2E), Color.rgb(0xC4, 0x12, 0x1A), Color.rgb(0x8E, 0x0A, 0x10)};
+        fill.setShader(new RadialGradient(x - r * .2f, y - r * .4f, r * 1.3f, cap, new float[] {0, .26f, .6f, 1}, Shader.TileMode.CLAMP));
+        c.drawCircle(x, y, r, fill);
+        fill.setShader(null);
+        float k = r / (31 * u);                                    /* the labels follow the button's size */
+        text.setTextSize(15 * u * k);
+        c.drawText(NAMES[i], x, y + (letters ? -1 : 5) * u * k, text);
+        if (letters) {
+            text.setTextSize(10 * u * k);
+            c.drawText(XBOX[i], x, y + 12 * u * k, text);
         }
     }
 
+    private void drawKey(Canvas c, int i) {
+        text.setTextSize(11 * u);
+        float w = text.measureText(NAMES[i]) + 32 * u, x = bx[i], y = by[i];
+        rect.set(x - w / 2, y - keyH / 2, x + w / 2, y + keyH / 2);
+        fill.setColor(Color.argb(115, 0, 0, 0));
+        c.drawRoundRect(rect.left, rect.top + 3 * u, rect.right, rect.bottom + 3 * u, keyH / 2, keyH / 2, fill);
+        int top = i == MENU ? Color.rgb(0xE0, 0x26, 0x2A) : Color.rgb(0xF2, 0xF2, 0xEE);
+        int bot = i == MENU ? Color.rgb(0x8A, 0x0B, 0x0E) : Color.rgb(0xC9, 0xCA, 0xC6);
+        if (down[i]) { top = darker(top); bot = darker(bot); }
+        fill.setShader(new LinearGradient(0, rect.top, 0, rect.bottom, top, bot, Shader.TileMode.CLAMP));
+        c.drawRoundRect(rect, keyH / 2, keyH / 2, fill);
+        fill.setShader(null);
+        text.setColor(i == MENU ? Color.WHITE : Color.rgb(0x22, 0x22, 0x22));
+        text.setShadowLayer(i == MENU ? 3 : 0, 0, 1, Color.argb(180, 0, 0, 0));
+        c.drawText(NAMES[i], x, y + 4 * u, text);
+        text.setColor(Color.WHITE);
+        text.setShadowLayer(3, 0, 1, Color.argb(180, 0, 0, 0));
+    }
+
+    private static int darker(int c) {
+        return Color.rgb(Color.red(c) * 4 / 5, Color.green(c) * 4 / 5, Color.blue(c) * 4 / 5);
+    }
+
+    /** What is under (x, y): STICK on the gate, the closest attack within 1.15x its radius, a key on its pill, or NOTHING. */
     private int hit(float x, float y) {
-        if (Math.hypot(x - sx, y - sy) < sr * 1.4f) return -1;
-        for (int i = 0; i < 8; i++) if (Math.hypot(x - bx[i], y - by[i]) < (i >= 6 ? br * 0.8f : br * 1.15f)) return i;
-        return -2;
+        if (Math.hypot(x - gx, y - gy) < gateR * 1.3f) return STICK;
+        int best = NOTHING;
+        float bestD = Float.MAX_VALUE;
+        for (int i = 0; i < 8; i++) {
+            float d = (float) Math.hypot(x - bx[i], y - by[i]);
+            if (d < bezelR * 1.15f && d < bestD) { bestD = d; best = i; }
+        }
+        if (best != NOTHING) return best;
+        for (int i = 8; i < 11; i++) if (Math.abs(x - bx[i]) < 60 * u && Math.abs(y - by[i]) < keyH) return i;
+        return NOTHING;
     }
 
     @Override
     public boolean onTouchEvent(MotionEvent e) {
-        int act = e.getActionMasked();
-        int idx = e.getActionIndex();
+        int act = e.getActionMasked(), idx = e.getActionIndex();
         if (act == MotionEvent.ACTION_DOWN || act == MotionEvent.ACTION_POINTER_DOWN) {
             int b = hit(e.getX(idx), e.getY(idx));
-            if (b == -2) return true;
+            if (b == MENU) {                                       /* the pause menu takes the input from here */
+                releaseAll();
+                if (settings != null) settings.onOpenSettings();
+                return true;
+            }
             owner.put(e.getPointerId(idx), b);
-            if (b >= 0) press(b, true); else stick(e.getX(idx), e.getY(idx));
+            if (b == STICK) lever(e.getX(idx), e.getY(idx));
+            else if (b >= 0) press(b, true);
         } else if (act == MotionEvent.ACTION_MOVE) {
             for (int p = 0; p < e.getPointerCount(); p++) {
                 Integer b = owner.get(e.getPointerId(p));
-                if (b != null && b == -1) stick(e.getX(p), e.getY(p));
+                if (b == null || b == NOTHING) continue;
+                if (b == STICK) { lever(e.getX(p), e.getY(p)); continue; }
+                if (b >= 8) continue;
+                int now = hit(e.getX(p), e.getY(p));               /* a finger slides from one attack onto the next */
+                if (now >= 0 && now < 8 && now != b) {
+                    press(b, false);
+                    press(now, true);
+                    owner.put(e.getPointerId(p), now);
+                }
             }
-        } else if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_POINTER_UP || act == MotionEvent.ACTION_CANCEL) {
-            int count = act == MotionEvent.ACTION_CANCEL ? e.getPointerCount() : 1;
-            for (int k = 0; k < count; k++) {
-                int p = act == MotionEvent.ACTION_CANCEL ? k : idx;
-                Integer b = owner.get(e.getPointerId(p));
-                owner.remove(e.getPointerId(p));
-                if (b == null) continue;
-                if (b >= 0) press(b, false); else { knobX = sx; knobY = sy; setDir(false, false, false, false); }
-            }
+        } else if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_POINTER_UP) {
+            Integer b = owner.get(e.getPointerId(idx));
+            owner.remove(e.getPointerId(idx));
+            if (b != null && b == STICK) setDir(0, 0);
+            else if (b != null && b >= 0) press(b, false);
+        } else if (act == MotionEvent.ACTION_CANCEL) {
+            releaseAll();
         }
         invalidate();
         return true;
@@ -132,25 +236,31 @@ final class TouchPad extends View {
     private void press(int b, boolean on) {
         if (down[b] == on) return;
         down[b] = on;
-        int key = b < 6 ? ATTACK_KEYS[b] : b == 6 ? KeyEvent.KEYCODE_ENTER : KeyEvent.KEYCODE_ESCAPE;
-        if (on) SDLActivity.onNativeKeyDown(key); else SDLActivity.onNativeKeyUp(key);
-        if (on) performHapticFeedback(HAPTIC_FEEDBACK_ENABLED);
+        for (int k : KEYS[b]) {
+            if (on && keyCount[k]++ == 0) SDLActivity.onNativeKeyDown(k);
+            else if (!on && keyCount[k] > 0 && --keyCount[k] == 0) SDLActivity.onNativeKeyUp(k);
+        }
+        if (on && haptics) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
     }
 
-    private void stick(float x, float y) {
-        float dx = x - sx, dy = y - sy, d = (float) Math.hypot(dx, dy), max = sr * 0.6f;
-        if (d > max) { dx *= max / d; dy *= max / d; }
-        knobX = sx + dx; knobY = sy + dy;
-        float dead = sr * 0.22f;
-        setDir(dy < -dead, dy > dead, dx < -dead, dx > dead);
+    /** The lever: the angle from the centre in eight 45-degree sectors; the middle is neutral. */
+    private void lever(float x, float y) {
+        float dx = x - gx, dy = y - gy;
+        if (Math.hypot(dx, dy) < 22 * u) { setDir(0, 0); return; }
+        int sector = (int) Math.floor((Math.toDegrees(Math.atan2(dy, dx)) + 360 + 22.5) / 45) % 8;
+        final int[] sx = {1, 1, 0, -1, -1, -1, 0, 1}, sy = {0, 1, 1, 1, 0, -1, -1, -1};
+        setDir(sx[sector], sy[sector]);
     }
 
-    private void setDir(boolean up, boolean dn, boolean lf, boolean rt) {
-        boolean[] want = {up, dn, lf, rt};
+    private void setDir(int x, int y) {
+        boolean[] want = {y < 0, y > 0, x < 0, x > 0};
+        boolean changed = x != dirX || y != dirY;
+        dirX = x; dirY = y;
         for (int i = 0; i < 4; i++)
             if (want[i] != dir[i]) {
                 dir[i] = want[i];
                 if (want[i]) SDLActivity.onNativeKeyDown(DIR_KEYS[i]); else SDLActivity.onNativeKeyUp(DIR_KEYS[i]);
             }
+        if (changed) invalidate();
     }
 }

@@ -1,7 +1,9 @@
 #!/bin/sh
 # Builds the Android APK private/android/usfiv-pc.apk without Gradle: aapt2 (resources), javac + d8 (our Java and
 # SDL3's), the native libraries from tools/android/build_native.sh, zipalign and apksigner (a local debug key).
-# The launcher art and the app icon come from Imgs/ (Fundo.png, Logo.png, Ícone.ico: not in git) when present.
+# The home screen is the CoD2 / Diablo III ports' shared design system (android/java/io/github/belmantegu/ds) driven
+# by android/assets/game/usfiv.json. Its art and the app icon come from Imgs/ (Fundo.png, Logo.png, Ícone.ico and an
+# optional bg.mp4: not in git) when present, into the APK's assets/launcher.
 # usage: sh tools/android/build_apk.sh            (run tools/android/build_native.sh first)
 set -e
 SDK=${SDK:-$HOME/Android/Sdk}
@@ -11,7 +13,8 @@ JDK=${JDK:-$HOME/Documentos/Projetos/Recomps/Skullgirls/deps/jdk}
 SDL3_SRC=${SDL3_SRC:-$HOME/Documentos/Projetos/Recomps/Castlevania/private/third_party/SDL3-3.4.0}   # its Java (zlib)
 W=private/android/apk
 export PATH="$JDK/bin:$PATH"   # d8 and apksigner run on Java
-rm -rf $W; mkdir -p $W/res $W/gen $W/classes $W/compiled
+rm -rf $W; mkdir -p $W/res $W/gen $W/classes $W/compiled $W/assets/launcher
+VERSION=1.0
 
 # the art (Capcom's: kept out of the repository) and the icon, made into Android resources
 .venv/bin/python -I - <<'EOF'
@@ -28,19 +31,36 @@ if os.path.exists("Imgs/Ícone.ico"):
 else:
     os.makedirs(f"{out}/mipmap-mdpi", exist_ok=True)
     Image.new("RGBA", (48, 48), (200, 30, 18, 255)).save(f"{out}/mipmap-mdpi/ic_launcher.png")
-os.makedirs(f"{out}/drawable-nodpi", exist_ok=True)
+art = "private/android/apk/assets/launcher"                # what the manifest's "art" names
 if os.path.exists("Imgs/Fundo.png"):
-    Image.open("Imgs/Fundo.png").convert("RGB").save(f"{out}/drawable-nodpi/launcher_bg.jpg", quality=90)
+    Image.open("Imgs/Fundo.png").convert("RGB").save(f"{art}/background.jpg", quality=90)
 if os.path.exists("Imgs/Logo.png"):
     logo = Image.open("Imgs/Logo.png").convert("RGBA")
     logo.thumbnail((1000, 1000), Image.LANCZOS)
-    logo.save(f"{out}/drawable-nodpi/launcher_logo.png")
+    logo.save(f"{art}/logo.png")
+if os.path.exists("Imgs/bg.mp4"):                        # optional looping background video of the home screen
+    import shutil
+    shutil.copy("Imgs/bg.mp4", f"{art}/bg.mp4")
 EOF
+cp -r android/assets/* $W/assets/
 cp -r android/res/* $W/res/
 
 $BT/aapt2 compile --dir $W/res -o $W/compiled/res.zip
 $BT/aapt2 link -o $W/base.apk -I $JAR --manifest android/AndroidManifest.xml --java $W/gen \
-  --min-sdk-version 29 --target-sdk-version 34 --version-code 1 --version-name 0.1 ${USF_DEBUGGABLE:+--debug-mode} $W/compiled/res.zip
+  --min-sdk-version 29 --target-sdk-version 34 --version-code 3 --version-name $VERSION ${USF_DEBUGGABLE:+--debug-mode} \
+  -A $W/assets $W/compiled/res.zip
+
+# what Gradle would generate: the build type and the manifest's id (assets/game/<MENU_GAME>.json)
+mkdir -p $W/gen/io/github/belmantegu/usfivpc
+DEBUG=false; [ -n "$USF_DEBUGGABLE" ] && DEBUG=true
+cat > $W/gen/io/github/belmantegu/usfivpc/BuildConfig.java <<BCEOF
+package io.github.belmantegu.usfivpc;
+public final class BuildConfig {
+    public static final boolean DEBUG = $DEBUG;
+    public static final String MENU_GAME = "usfiv";
+    public static final String VERSION_NAME = "$VERSION";
+}
+BCEOF
 
 find android/java $SDL3_SRC/android-project/app/src/main/java/org/libsdl $W/gen -name '*.java' > $W/sources.txt
 $JDK/bin/javac -nowarn --release 17 -classpath $JAR -d $W/classes @$W/sources.txt 2>&1 | grep -v "^Note:" || true

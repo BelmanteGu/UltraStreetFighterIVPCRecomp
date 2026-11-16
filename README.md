@@ -74,8 +74,19 @@ install by itself.
 **Android (work in progress):**
 1. Build the APK ([docs/BUILDING.md](docs/BUILDING.md#android-arm64)) and install it.
 2. Copy the game folder (`Super Street Fighter IV - Arcade Edition`) to the phone, for example to `USFIV/`.
-3. Open **Ultra SFIV**, allow access to files, tap **Select game folder** (or **Import .zip**) and pick it.
-4. Tap **Play**.
+3. Open **Ultra SFIV**: **OPTIONS → ABOUT → GAME FOLDER**, allow access to files and pick it (it is read where it
+   is); or **GAME FILES** to import a `.zip` of it.
+4. **PLAY**. In the game the **MENU** key (or BACK, or a controller's Guide) opens the pause: options, button
+   positions, home screen.
+
+The launcher follows the game's own menu style ([mockup](docs/mockups/launcher.html)); touch, controllers and
+keyboards drive every screen. **OPTIONS**: GAME (language English / Português, anime movies, resolution scale
+270p-1080p, FPS counter), CONTROLS (the touch arcade stick: shown, hidden with a controller, opacity, size, button
+positions, vibration, Xbox letters), ABOUT (game folder, saves backup / restore, diagnostics).
+
+| Home | Options | In game |
+|---|---|---|
+| <img src="docs/media/m14-home.jpg" alt="Home"> | <img src="docs/media/m14-options-game.jpg" alt="Options"> | <img src="docs/media/m14-pause.jpg" alt="Pause"> |
 
 ## ⚙️ How it works
 

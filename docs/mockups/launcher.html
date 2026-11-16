@@ -1,0 +1,441 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>USFIV Launcher</title>
+<!-- Mockup of the Android home screen (the CoD2 / Diablo III ports' shared design system with this game's
+     assets/game/usfiv.json), to agree on the layout before it is changed in Java. The art is read from Imgs/ (not in
+     git) and the fonts from android/res/font, by relative path: open this file from the repository. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;500;800&family=Permanent+Marker&display=swap">
+<style>
+@font-face{font-family:Anton;src:url(../../android/res/font/anton.ttf)}
+@font-face{font-family:Barlow;src:url(../../android/res/font/barlow_semi_condensed_semibold.ttf)}
+:root{
+  --bg:#0a0708; --side:#151012; --surface:#231a1c; --surface2:#3b3236; --line:#c41c1c; --fg:#f6efe6; --dim:#c9b7a6;
+  --accent:#f7931e; --accentFg:#1e0805; --focus:#ffd84a; --ok:#9be35f; --warn:#ff8a4c; --selA:#ffd84a; --selB:#f7931e;
+  --selC:#d93a12; --padA:#5fae2f; --padB:#c8321e;
+  --r:22px;  /* the one corner radius of every plate */
+  --plate:rgba(20,14,13,.82);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:#111;color:var(--fg);font:15px/1.4 Barlow,system-ui,sans-serif}
+body{padding:16px;max-width:1400px;margin:0 auto}
+header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
+header h1{font:28px Anton,Impact,sans-serif;letter-spacing:.03em;margin:0 12px 0 0}
+header .grp{display:flex;gap:4px;background:#1c1617;border:1px solid #3a2a2c;border-radius:10px;padding:4px}
+header button{background:transparent;color:var(--fg);border:0;border-radius:7px;padding:6px 12px;font:inherit;cursor:pointer}
+header button.on{background:var(--accent);color:var(--accentFg)}
+.note{color:var(--dim);margin:10px 2px 0;font-size:14px}
+/* the phone: 2340x1080 drawn at 1/2 (1170x540 units) and scaled to fit */
+#fit{position:relative;width:100%;aspect-ratio:2340/1080;border-radius:28px;overflow:hidden;background:#000;border:6px solid #000;box-shadow:0 0 0 2px #333}
+#stage{position:absolute;left:0;top:0;width:1170px;height:540px;transform-origin:0 0;overflow:hidden;user-select:none;background:var(--bg)}
+#bg{position:absolute;inset:0;background:#2a0c08 url(../../Imgs/Fundo.png) center/cover no-repeat}
+#shade{position:absolute;inset:0;background:
+  linear-gradient(90deg,rgba(10,5,6,.78) 0%,rgba(10,5,6,.45) 34%,rgba(10,5,6,.05) 55%,rgba(10,5,6,.35) 78%,rgba(10,5,6,.8) 100%),
+  linear-gradient(0deg,rgba(8,4,5,.75) 0%,transparent 26%)}
+.page{position:absolute;inset:0;padding:0 34px}
+/* left column: logo, subtitle, the creator card, the status */
+#logo{position:absolute;left:44px;top:30px;width:470px;height:290px;background:url(../../Imgs/Logo.png) left top/contain no-repeat;
+  filter:drop-shadow(0 6px 10px rgba(0,0,0,.6))}
+#logo.none{background:none;font:64px/0.9 Anton,Impact,sans-serif;color:var(--accent)}
+#left{position:absolute;left:46px;bottom:30px;display:flex;flex-direction:column;align-items:flex-start;gap:12px}
+#creator{display:flex;align-items:center;gap:14px;padding:10px 22px 10px 10px;cursor:pointer;
+  background:var(--plate);border:2px solid transparent;border-radius:var(--r);transition:border-color .12s,transform .12s}
+#creator:hover,#creator.sel{border-color:var(--focus);transform:scale(1.03);transform-origin:left center}
+#creator img{width:56px;height:56px;border-radius:calc(var(--r) - 8px);display:block}
+#creator .t{font:26px/1 Anton,Impact,sans-serif;letter-spacing:.06em;color:var(--fg)}
+#creator .s{display:flex;align-items:center;gap:6px;margin-top:5px;font-size:13px;color:var(--dim)}
+#creator .yt{width:20px;height:14px;border-radius:4px;background:#ff0033;position:relative}
+#creator .yt:after{content:"";position:absolute;left:8px;top:4px;border:3px solid transparent;border-left:5px solid #fff;border-right:0}
+#status{display:flex;align-items:center;gap:12px;padding:9px 22px 9px 12px;background:var(--plate);border-radius:var(--r)}
+#status .ico{width:26px;height:26px;border-radius:50%;border:2.5px solid var(--ok);display:grid;place-items:center;color:var(--ok);font-size:14px}
+#status b{font:600 21px Barlow;color:var(--fg)}
+#status span{color:var(--dim);font-size:16px}
+#status.warn .ico{border-color:var(--warn);color:var(--warn)}
+/* right column: the menu */
+/* the menu in the game's own style (its main menu): white capitals with a black edge, no boxes; the selected one
+   has the red brush stroke under it; under the list the item's description, then the CONFIRM / BACK pill */
+#menu{position:absolute;right:30px;top:58px;width:330px;display:flex;flex-direction:column;gap:4px}
+.item{height:46px;display:flex;align-items:center;padding:0 0 0 8px;cursor:pointer;position:relative;
+  font:800 30px/1 Montserrat,"Century Gothic",Futura,sans-serif;letter-spacing:.01em;color:#fff;
+  text-shadow:0 0 2px #000,0 0 1px #000,1px 1px 1px rgba(0,0,0,.7)}
+.item span{position:relative;z-index:1}
+.item .brush{position:absolute;left:-70px;right:-60px;top:-3px;height:52px;z-index:0;pointer-events:none;display:none}
+.item.sel .brush{display:block}
+.item .hint{margin-left:12px;font:500 15px Montserrat,sans-serif;color:#ddd;align-self:center}
+#desc{position:absolute;right:30px;top:332px;width:330px;font:300 16px/1.45 Montserrat,sans-serif;color:#fff;
+  text-shadow:0 0 3px #000,0 1px 1px rgba(0,0,0,.8)}
+.hints{position:absolute;right:30px;bottom:30px;display:flex;align-items:center;gap:18px;padding:7px 20px 7px 10px;border-radius:var(--r);
+  background:var(--plate);box-shadow:inset 0 1px 0 rgba(255,255,255,.08);font:500 17px Montserrat,sans-serif;letter-spacing:.02em}
+.hints>span{display:flex;align-items:center;gap:6px;cursor:pointer}
+#stage.opt #home,#stage.ingame #home,#stage.ingame #bg,#stage.ingame #shade{display:none}
+#game{position:absolute;inset:0;display:none;background:#000 url(../media/m11-219-fight.jpg) center/cover no-repeat}
+#stage.ingame #game{display:block}
+#stage.opt #pad,#stage.pause #pad,#stage.edit #pad{display:none}
+.pb{position:absolute;border-radius:50%;display:grid;place-items:center;font:italic 800 17px/1.05 Montserrat,sans-serif;color:#fff;text-align:center;
+  border:2px solid rgba(201,204,210,.7);text-shadow:0 1px 2px #000}
+.pb small{display:block;font-size:11px}
+.pb.atk{width:64px;height:64px}
+.pb.p{background:radial-gradient(circle at 50% 35%,rgba(58,142,240,.55),rgba(10,10,14,.6))}
+.pb.k{background:radial-gradient(circle at 50% 35%,rgba(240,122,30,.55),rgba(10,10,14,.6))}
+.pb.sm{width:46px;height:46px;font-size:10px;background:rgba(80,82,90,.45)}
+.pb.menu{background:rgba(196,28,28,.55);cursor:pointer}
+.pb.stick{width:170px;height:170px;background:rgba(0,0,0,.3)}
+.pb.stick:after{content:"";width:72px;height:72px;border-radius:50%;background:radial-gradient(rgba(240,122,30,.8),rgba(200,30,18,.75))}
+#fps{position:absolute;left:16px;top:12px;padding:6px 14px;border-radius:var(--r);background:var(--plate);font:600 15px Barlow;display:none}
+#fps b{color:var(--ok)}
+#pause{position:absolute;inset:0;display:none;background:linear-gradient(90deg,rgba(8,4,5,.9),rgba(8,4,5,.6) 60%,rgba(8,4,5,.45))}
+#stage.pause #pause{display:block}
+#stage.opt #pause{display:none}
+#pmenu{position:absolute;left:46px;top:110px;width:520px;display:flex;flex-direction:column;gap:4px}
+#ptitle{position:absolute;right:40px;top:14px;width:420px;height:96px;display:grid;place-items:center}
+#ptitle .brush{position:absolute;inset:18px -40px 10px -10px;width:auto;height:auto}
+#ptitle b{position:relative;font:64px/1 "Permanent Marker",Anton,cursive;color:#fff;transform:rotate(-4deg);text-shadow:0 0 2px #000,1px 2px 2px rgba(0,0,0,.6)}
+#pdesc{position:absolute;left:54px;bottom:34px;width:560px;font:300 16px/1.45 Montserrat,sans-serif;color:#fff;text-shadow:0 0 3px #000}
+.badge{margin-left:10px;padding:2px 8px;border-radius:var(--r);background:#c8141a;font:800 11px Montserrat,sans-serif;letter-spacing:.06em;vertical-align:middle}
+/* the touch layout editor (Options, Controls, Button positions): the pad over the dimmed game, drag to move */
+#editor{position:absolute;inset:0;display:none;background:rgba(0,0,0,.45)}
+#stage.edit #options{display:none}
+#editor.open{display:block}
+#editor .banner{position:absolute;left:50%;top:120px;transform:translateX(-50%);padding:8px 22px;border-radius:var(--r);background:var(--plate);
+  font:800 18px Montserrat,sans-serif;letter-spacing:.04em}
+#editor .bar{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);display:flex;gap:12px}
+#editor .bar span{padding:9px 22px;border-radius:var(--r);background:var(--plate);font:800 16px Montserrat,sans-serif;cursor:pointer}
+#editor .bar span.go{background:linear-gradient(90deg,#c8141a,#8a0b0e)}
+.tb{position:absolute;border-radius:50%;display:grid;place-items:center;cursor:grab;touch-action:none;
+  font:italic 800 17px/1.05 Montserrat,sans-serif;color:#fff;text-align:center;border:2.5px dashed rgba(255,216,74,.85)}
+.tb small{display:block;font-size:11px}
+.tb.atk{width:64px;height:64px}
+.tb.p{background:radial-gradient(circle at 50% 35%,rgba(58,142,240,.75),rgba(10,10,14,.85))}
+.tb.k{background:radial-gradient(circle at 50% 35%,rgba(240,122,30,.75),rgba(10,10,14,.85))}
+.tb.sm{width:46px;height:46px;font-size:10px;background:rgba(154,156,162,.55)}
+.tb.stick{width:170px;height:170px;background:rgba(0,0,0,.35)}
+.tb.stick:after{content:"";width:72px;height:72px;border-radius:50%;background:radial-gradient(#f07a1e,#c81e12)}
+.hints i,#otabs i{display:block;width:24px;height:24px;border-radius:50%;font-style:normal;flex:none;
+  box-shadow:inset 0 -3px 4px rgba(0,0,0,.35),0 0 0 1.5px rgba(0,0,0,.6)}
+.hints i svg,#otabs i svg{display:block;width:24px;height:24px}
+.hints i text,#otabs i text{font:800 13px Montserrat,sans-serif;fill:#0b2a06}
+.hints i.a{background:radial-gradient(circle at 40% 30%,#b9f58c,#3fa524 55%,#1d6a12)}
+.hints i.b{background:radial-gradient(circle at 40% 30%,#ffb0a0,#d8291a 55%,#821008)}
+.hints i.b text{fill:#3a0602}
+.hints i.lb,#otabs i.lb{width:34px;border-radius:7px;background:linear-gradient(#e8e8ec,#9a9ca4)}
+.hints i.lb svg,#otabs i.lb svg{width:34px}
+.hints i.lb text,#otabs i.lb text{fill:#222;font-size:11px}
+#version{position:absolute;right:30px;top:16px;padding:7px 16px;background:var(--plate);border-radius:var(--r);font-size:17px}
+/* options in the game's own style (its option screens, e.g. ARCADE): the title in brush letters on a red stroke at
+   the top right, the tabs, a list of LABEL ..... VALUE in white capitals, the selected row on the red brush stroke
+   with < > around its value, the row's description under the list and the hint pill */
+#options{position:absolute;inset:0;display:none}
+#options.open{display:block}
+#options .shade{position:absolute;inset:0;background:linear-gradient(90deg,rgba(8,4,5,.88) 0%,rgba(8,4,5,.7) 55%,rgba(8,4,5,.35) 100%)}
+#otitle{position:absolute;right:40px;top:14px;width:420px;height:96px;display:grid;place-items:center}
+#otitle .brush{position:absolute;inset:18px -40px 10px -10px;width:auto;height:auto}
+#otitle b{position:relative;font:64px/1 "Permanent Marker",Anton,cursive;color:#fff;transform:rotate(-4deg);
+  text-shadow:0 0 2px #000,1px 2px 2px rgba(0,0,0,.6)}
+#otabs{position:absolute;left:46px;top:34px;display:flex;align-items:center;gap:22px;font:800 19px Montserrat,sans-serif}
+#otabs .t{color:rgba(255,255,255,.45);cursor:pointer;padding:4px 0;border-bottom:3px solid transparent}
+#otabs .t.sel{color:#fff;border-color:#c8141a}
+#otabs i{font-style:normal}
+#orows{position:absolute;left:46px;top:96px;width:620px;display:flex;flex-direction:column;gap:2px}
+.orow{height:40px;display:flex;align-items:center;position:relative;cursor:pointer;padding:0 8px;
+  font:800 22px/1 Montserrat,sans-serif;color:#fff;text-shadow:0 0 2px #000,1px 1px 1px rgba(0,0,0,.7)}
+.orow>span{position:relative;z-index:1}
+.orow .val{margin-left:auto;display:flex;align-items:center;gap:12px}
+.orow .arr{opacity:0;color:#ffd84a}
+.orow.sel .arr{opacity:1}
+.orow .brush{position:absolute;left:-60px;right:-90px;top:-5px;height:50px;display:none}
+.orow.sel .brush{display:block}
+.orow.dim{color:rgba(255,255,255,.55)}
+#odesc{position:absolute;left:54px;bottom:34px;width:560px;font:300 16px/1.45 Montserrat,sans-serif;color:#fff;
+  text-shadow:0 0 3px #000,0 1px 1px rgba(0,0,0,.8)}
+/* statistics */
+#stats{position:absolute;inset:0;background:rgba(10,7,8,.96);display:none;padding:28px 46px}
+#stats.open{display:block}
+#stats .tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:20px 0}
+#stats .tile{background:var(--surface);border-radius:var(--r);padding:14px 18px}
+#stats .tile b{display:block;font:34px Anton,Impact,sans-serif}
+#stats .tile small{color:var(--dim)}
+#stats svg{width:100%;height:150px;background:var(--side);border-radius:var(--r)}
+#toast{position:absolute;left:50%;bottom:90px;transform:translateX(-50%);padding:10px 22px;border-radius:var(--r);background:var(--surface);
+  border:1.5px solid var(--line);opacity:0;transition:opacity .25s;pointer-events:none;font-size:17px}
+#toast.show{opacity:1}
+</style>
+</head>
+<body>
+<header>
+  <h1>USFIV · Launcher</h1>
+  <div class="grp" id="lang"><button data-l="en" class="on">English</button><button data-l="pt">Português</button></div>
+  <div class="grp" id="view"><button data-v="home" class="on">Launcher</button><button data-v="game">In game</button></div>
+  <div class="grp" id="state"><button data-s="ready" class="on">Game ready</button><button data-s="missing">Files not found</button></div>
+</header>
+
+<div id="fit"><div id="stage">
+  <div id="bg"></div><div id="shade"></div>
+  <div class="page" id="home">
+    <div id="logo"></div>
+    <div id="left">
+      <div id="creator" title="youtube.com/@belmante">
+        <img src="../../android/assets/channels/belmante.jpg" alt="">
+        <div><div class="t">PROJETO BELMANTE</div><div class="s"><span class="yt"></span><span data-t="channel"></span></div></div>
+      </div>
+      <div id="status"><div class="ico">✓</div><b data-t="ready"></b><span data-t="meta"></span></div>
+    </div>
+    <div id="menu"></div>
+    <div id="desc"></div>
+    <div class="hints" id="hints"></div>
+    <div id="version"></div>
+  </div>
+  <div id="game">
+    <div id="fps"></div>
+    <div id="pad"></div>
+    <div id="pause"><div id="ptitle"></div><div id="pmenu"></div><div id="pdesc"></div><div class="hints" id="phints"></div></div>
+  </div>
+  <div id="options">
+    <div class="shade"></div>
+    <div id="otitle"></div>
+    <div id="otabs"></div>
+    <div id="orows"></div>
+    <div id="odesc"></div>
+    <div class="hints" id="ohints"></div>
+  </div>
+  <div id="editor"></div>
+  <div id="stats"></div>
+  <div id="toast"></div>
+</div></div>
+<p class="note">Mouse, toque ou teclado: ↑ ↓ movem, Enter / A escolhe, Esc / B volta. ← → mudam o valor nas Opções.
+A caixa "Projeto Belmante" leva ao canal (no app, com uma confirmação antes). 2340×1080 (Galaxy S23) desenhado em escala.</p>
+
+<script>
+const T={
+ en:{subtitle:"PC recomp · native ARM",channel:"YouTube channel",ready:"Game ready",missing:"Game files not found",
+     meta:"PC • Steam • 26,923 files • 16.0 GB",metaMissing:"Copy the Steam folder to the phone, or import a .zip",
+     select:"Select",confirm:"CONFIRM",back:"BACK",tab:"TAB",optTitle:"Options",version:"Version 1.0",play:"PLAY",options:"OPTIONS",stats:"STATISTICS",files:"GAME FILES",quit:"QUIT",
+     dplay:"Fight! Starts the game from your own Steam copy.",doptions:"The app's settings: movies, frame counter, touch controls and saves.",
+     dstats:"Play time, sessions and the frame rate of your last fights.",dfiles:"Import a .zip of the game folder into the app.",
+     dquit:"Close the app.",dcreator:"Projeto Belmante on YouTube: the port and its progress.",
+     open:"Opens youtube.com/@belmante",locked:"Choose the game first",quitSay:"The app closes",filesSay:"Pick a .zip of the game folder",
+     game:"Game",gameSub:"Movies and the frame counter",controls:"Controls",controlsSub:"On-screen arcade buttons",about:"About",aboutSub:"Version, game files and saves",
+     on:"On",off:"Off",lang:"Language",auto:"Automatic",en:"English",pt:"Português",s270:"270p · 25%",s360:"360p · 33%",pauseTitle:"Pause",resume:"RESUME",poptions:"OPTIONS",pedit:"BUTTON POSITIONS",prestart:"RESTART TO APPLY",phome:"HOME SCREEN",
+     dresume:"Back to the fight.",dpoptions:"The settings that apply while playing.",dpedit:"Drag the touch buttons where your thumbs are.",dprestart:"Restarts the game with the changed settings (resolution, movies).",dphome:"Closes the game and goes back to the launcher.",restartBadge:"RESTART",s540:"540p · 50%",s720:"720p · 67%",s900:"900p · 83%",s1080:"1080p · 100%",edit:"Edit",reset:"Reset",drag:"Drag to move",cancel:"Cancel",saveUse:"Save",resetAll:"Reset",simple:"Simple",full:"Full",inGame:"In game",choose:"Choose",save:"Save",restore:"Restore",
+     statsTitle:"STATISTICS",playtime:"Play time",sessions:"Sessions",avg:"Average",low:"1% low",fps:"Frame rate, last session"},
+ pt:{subtitle:"Recompilação do PC · ARM nativo",channel:"Canal no YouTube",ready:"Jogo pronto",missing:"Arquivos do jogo não encontrados",
+     meta:"PC • Steam • 26.923 arquivos • 16,0 GB",metaMissing:"Copie a pasta da Steam para o celular, ou importe um .zip",
+     select:"Escolher",confirm:"CONFIRMAR",back:"VOLTAR",tab:"ABA",optTitle:"Opções",version:"Versão 1.0",play:"JOGAR",options:"OPÇÕES",stats:"ESTATÍSTICAS",files:"ARQUIVOS DO JOGO",quit:"SAIR",
+     dplay:"Lute! Inicia o jogo a partir da sua própria cópia da Steam.",doptions:"As configurações do app: vídeos, contador de quadros, controles na tela e saves.",
+     dstats:"Tempo de jogo, sessões e a taxa de quadros das suas últimas lutas.",dfiles:"Importa um .zip da pasta do jogo para dentro do app.",
+     dquit:"Fecha o app.",dcreator:"Projeto Belmante no YouTube: o port e o seu andamento.",
+     open:"Abre youtube.com/@belmante",locked:"Escolha o jogo primeiro",quitSay:"O app fecha",filesSay:"Escolha um .zip da pasta do jogo",
+     game:"Jogo",gameSub:"Vídeos e contador de quadros",controls:"Controles",controlsSub:"Botões de arcade na tela",about:"Sobre",aboutSub:"Versão, arquivos do jogo e saves",
+     on:"Ligado",off:"Desligado",lang:"Idioma",auto:"Automático",en:"English",pt:"Português",s270:"270p · 25%",s360:"360p · 33%",pauseTitle:"Pausa",resume:"CONTINUAR",poptions:"OPÇÕES",pedit:"POSIÇÃO DOS BOTÕES",prestart:"REINICIAR PARA APLICAR",phome:"TELA INICIAL",
+     dresume:"Volta para a luta.",dpoptions:"As configurações que valem durante o jogo.",dpedit:"Arraste os botões de toque para onde ficam os seus dedos.",dprestart:"Reinicia o jogo com as configurações alteradas (resolução, vídeos).",dphome:"Fecha o jogo e volta para o launcher.",restartBadge:"REINICIAR",s540:"540p · 50%",s720:"720p · 67%",s900:"900p · 83%",s1080:"1080p · 100%",edit:"Editar",reset:"Restaurar",drag:"Arraste para mover",cancel:"Cancelar",saveUse:"Salvar",resetAll:"Restaurar",simple:"Simples",full:"Completo",inGame:"No jogo",choose:"Escolher",save:"Salvar",restore:"Restaurar",
+     statsTitle:"ESTATÍSTICAS",playtime:"Tempo de jogo",sessions:"Sessões",avg:"Média",low:"1% mais baixo",fps:"Taxa de quadros, última sessão"}};
+/* the rows of assets/game/usfiv.json (labels in both languages) */
+const TABS=[
+ {id:"game",icon:"monitor",rows:[
+  {k:"lang",type:"choice",v:"auto",vals:["auto","en","pt"],live:1,en:["Language","The launcher's language. Automatic follows the phone."],pt:["Idioma","O idioma do launcher. Automático segue o celular."]},
+  {k:"movies",type:"toggle",v:true,restart:1,en:["Anime movies","The game's animated intros and endings. Off: they are skipped."],pt:["Vídeos em anime","As aberturas e finais animados do jogo. Desligado: são pulados."]},
+  {k:"scale",type:"choice",v:"s720",vals:["s270","s360","s540","s720","s900","s1080"],restart:1,en:["Resolution scale","What the game draws at, on this screen's shape: lower is faster. Applies at the next start."],pt:["Escala de resolução","Em que resolução o jogo desenha, no formato desta tela: menor é mais rápido. Vale na próxima abertura."]},
+  {k:"fps",type:"choice",v:"off",vals:["off","simple","full"],en:["FPS counter","Shows the frame rate on screen; tap it for the details."],pt:["Contador de FPS","Mostra a taxa de quadros na tela; toque nele para ver os detalhes."]},
+  ]},
+ {id:"controls",icon:"pad",rows:[
+  {k:"touch",type:"toggle",v:true,en:["On-screen controls","The stick and the six attack buttons (player 1)."],pt:["Controles na tela","O direcional e os seis botões de ataque (jogador 1)."]},
+  {k:"hide",type:"toggle",v:true,en:["Hide with a controller","Hidden while a controller is connected."],pt:["Esconder com controle","Escondidos enquanto um controle está conectado."]},
+  {k:"opacity",type:"range",v:100,min:30,max:100,en:["Controls opacity","How see-through the buttons are."],pt:["Opacidade dos controles","O quanto os botões são transparentes."]},
+  {k:"size",type:"range",v:100,min:70,max:130,en:["Controls size","How big the stick and the buttons are."],pt:["Tamanho dos controles","O tamanho do direcional e dos botões."]},
+  {k:"edit",type:"action",v:"edit",en:["Button positions","Drag the stick and the buttons where your thumbs are."],pt:["Posição dos botões","Arraste o direcional e os botões para onde ficam os seus dedos."]},
+  {k:"reset",type:"action",v:"reset",en:["Reset positions","Put the buttons back where they start."],pt:["Restaurar posições","Devolve os botões para a posição inicial."]},
+  {k:"haptics",type:"toggle",v:true,en:["Vibration","A short vibration on each press."],pt:["Vibração","Uma vibração curta a cada toque."]},
+  {k:"letters",type:"toggle",v:true,en:["Xbox letters","Show which Xbox button each attack is (X Y RB / A B RT), as the game's hints."],pt:["Letras do Xbox","Mostra qual botão do Xbox é cada ataque (X Y RB / A B RT), como nas dicas do jogo."]}]},
+ {id:"about",icon:"info",rows:[
+  {home:1,k:"version",type:"info",v:"1.0",en:["Version","This app's version."],pt:["Versão","A versão deste app."]},
+  {home:1,k:"saves",type:"info",v:"3 files · 24 KB",en:["Saves","What the game has saved on this phone."],pt:["Saves","O que o jogo já salvou neste celular."]},
+  {home:1,k:"auto",type:"toggle",v:false,en:["Open game directly","Opening the app starts the game at once."],pt:["Abrir jogo diretamente","Abrir o app já inicia o jogo."]},
+  {home:1,k:"folder",type:"action",v:"choose",en:["Game folder","The Steam folder copied to the phone: read where it is (no copy)."],pt:["Pasta do jogo","A pasta da Steam copiada para o celular: lida onde está (sem cópia)."]},
+  {home:1,k:"backup",type:"action",v:"save",en:["Back up saves","Your progress as a .zip, anywhere."],pt:["Fazer backup dos saves","Seu progresso em um .zip, onde quiser."]},
+  {home:1,k:"restore",type:"action",v:"restore",en:["Restore saves","From a backup .zip."],pt:["Restaurar saves","De um .zip de backup."]}]}];
+const ICON={
+ play:'<polygon points="6 3 20 12 6 21 6 3"/>',
+ sliders:'<line x1="21" y1="4" x2="14" y2="4"/><line x1="10" y1="4" x2="3" y2="4"/><line x1="21" y1="12" x2="12" y2="12"/><line x1="8" y1="12" x2="3" y2="12"/><line x1="21" y1="20" x2="16" y2="20"/><line x1="12" y1="20" x2="3" y2="20"/><line x1="14" y1="2" x2="14" y2="6"/><line x1="8" y1="10" x2="8" y2="14"/><line x1="16" y1="18" x2="16" y2="22"/>',
+ activity:'<polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>',
+ folder:'<path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/>',
+ out:'<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>',
+ monitor:'<rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/>',
+ pad:'<line x1="6" y1="12" x2="10" y2="12"/><line x1="8" y1="10" x2="8" y2="14"/><circle cx="15" cy="13" r="1"/><circle cx="18" cy="11" r="1"/><rect x="2" y="6" width="20" height="12" rx="4"/>',
+ info:'<circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>'};
+const svg=n=>`<svg viewBox="0 0 24 24">${ICON[n]}</svg>`;
+/* the red brush stroke under a selected item: only the gradient */
+let brushN=0;
+const brush=()=>{const id="br"+(brushN++);return`<svg class="brush" viewBox="0 0 600 60" preserveAspectRatio="none"><defs><linearGradient id="${id}" x1="0" x2="1"><stop offset="0" stop-color="#b30f14" stop-opacity="0"/><stop offset=".16" stop-color="#c8141a" stop-opacity=".92"/><stop offset=".62" stop-color="#b20e14" stop-opacity=".88"/><stop offset=".86" stop-color="#8a0b0e" stop-opacity=".35"/><stop offset="1" stop-color="#7a0a0c" stop-opacity="0"/></linearGradient></defs><path fill="url(#${id})" d="M0 15C70 8 160 6 260 7S470 5 600 10L600 50C480 56 360 53 250 55S80 54 0 49Z"/></svg>`};
+/* a controller button: the letter drawn at the exact centre of the circle */
+const pad=(c,l)=>`<i class="${c}"><svg viewBox="0 0 ${c==="lb"?34:24} 24"><text x="${c==="lb"?17:12}" y="12.5" text-anchor="middle" dominant-baseline="central">${l}</text></svg></i>`;
+const MENU=[["play","play"],["options","sliders"],["stats","activity"],["files","folder",".zip"],["quit","out"]];
+let L="en",ready=true,sel=1,tab=0,row=-1,toastT;
+const $=q=>document.querySelector(q);
+/* the selection: 0 = the creator card, 1..5 = the menu (the card is reached with left / up from Play) */
+function render(){
+  const t=T[L];
+  document.querySelectorAll("[data-t]").forEach(e=>e.textContent=t[e.dataset.t]);
+  $("#status b").textContent=ready?t.ready:t.missing;
+  $("#status span").textContent=ready?t.meta:t.metaMissing;
+  $("#status").classList.toggle("warn",!ready);
+  $("#status .ico").textContent=ready?"✓":"!";
+  $("#version").textContent=t.version;
+  $("#hints").innerHTML=`<span id="hA">${pad("a","A")}${t.confirm}</span><span id="hB">${pad("b","B")}${t.back}</span>`;
+  $("#hA").onclick=()=>activate();
+  $("#menu").innerHTML=MENU.map(([k,ic,h],i)=>`<div class="item${sel===i+1?" sel":""}" data-i="${i+1}" style="${k==="play"&&!ready?"opacity:.5":""}">${brush()}<span>${t[k]}</span>${h?`<span class="hint">${h}</span>`:""}</div>`).join("");
+  $("#desc").textContent=sel===0?t.dcreator:t["d"+MENU[sel-1][0]];
+  $("#creator").classList.toggle("sel",sel===0);
+  document.querySelectorAll(".item").forEach(e=>e.onclick=()=>{sel=+e.dataset.i;activate()});
+  renderOptions();
+}
+function say(m){const e=$("#toast");e.textContent=m;e.classList.add("show");clearTimeout(toastT);toastT=setTimeout(()=>e.classList.remove("show"),1800)}
+function activate(){
+  const t=T[L];
+  if(sel===0){say(t.open);return}
+  const k=MENU[sel-1][0];
+  if(k==="play"){if(ready)setView("game");else say(t.locked)}
+  if(k==="options"){$("#options").classList.add("open");$("#stage").classList.add("opt");tab=0;row=0;renderOptions()}
+  if(k==="stats")openStats();
+  if(k==="files")say(t.filesSay);
+  if(k==="quit")say(t.quitSay);
+  render();
+}
+const tabsNow=()=>TABS.map(x=>({...x,rows:x.rows.filter(r=>!(inGame&&r.home))})).filter(x=>x.rows.length);
+let inGame=false,started=null;
+const snapshot=()=>JSON.stringify(TABS.map(x=>x.rows.filter(r=>r.restart).map(r=>r.v)));
+function renderOptions(){
+  const t=T[L],TB=tabsNow();if(tab>=TB.length)tab=0;const tb=TB[tab];
+  $("#otitle").innerHTML=brush()+`<b>${t.optTitle}</b>`;
+  $("#otabs").innerHTML=pad("lb","LB")+TB.map((x,i)=>`<span class="t${i===tab?" sel":""}" data-i="${i}">${t[x.id].toUpperCase()}</span>`).join("")+pad("lb","RB");
+  document.querySelectorAll("#otabs .t").forEach(e=>e.onclick=()=>{tab=+e.dataset.i;row=0;renderOptions()});
+  if(row<0)row=0;
+  const val=r=>{
+    if(r.type==="toggle")return(r.v?t.on:t.off).toUpperCase();
+    if(r.type==="choice")return t[r.v].toUpperCase();
+    if(r.type==="range")return r.v+"%";
+    if(r.type==="action")return t[r.v].toUpperCase();
+    return String(t[r.v]||r.v).toUpperCase()};
+  $("#orows").innerHTML=tb.rows.map((r,i)=>`<div class="orow${i===row?" sel":""}${r.type==="info"?" dim":""}" data-i="${i}">${brush()}<span>${r[L][0].toUpperCase()}${inGame&&r.restart&&started&&r.v!==r.v0?`<span class="badge">${t.restartBadge}</span>`:""}</span><span class="val"><span class="arr">◀</span>${val(r)}<span class="arr">▶</span></span></div>`).join("");
+  document.querySelectorAll(".orow").forEach(e=>e.onclick=()=>{const i=+e.dataset.i;if(i===row)step(1);else{row=i;renderOptions()}});
+  $("#odesc").textContent=tb.rows[row][L][1];
+  $("#ohints").innerHTML=`<span id="oA">${pad("a","A")}${t.confirm}</span><span id="oB">${pad("b","B")}${t.back}</span><span>${pad("lb","LB")}${pad("lb","RB")}${t.tab}</span>`;
+  $("#oA").onclick=()=>step(1);
+  $("#oB").onclick=closeOptions;
+}
+function step(d){
+  const r=tabsNow()[tab].rows[row]; if(!r||r.type==="info")return;
+  if(r.type==="toggle")r.v=!r.v;
+  if(r.type==="choice"){const i=r.vals.indexOf(r.v);r.v=r.vals[(i+d+r.vals.length)%r.vals.length]}
+  if(r.k==="lang"){L=r.v==="auto"?(navigator.language.startsWith("pt")?"pt":"en"):r.v;document.querySelectorAll("#lang button").forEach(x=>x.classList.toggle("on",x.dataset.l===L));render()}
+  if(r.type==="range")r.v=Math.max(r.min,Math.min(r.max,r.v+5*d));
+  if(r.type==="action"){if(r.k==="edit")openEditor();else if(r.k==="reset"){POS=JSON.parse(JSON.stringify(POS0));say(r[L][0])}else say(r[L][0])}
+  renderOptions();
+}
+/* ---- in game: the touch pad, the FPS counter and the pause menu (the MENU button, BACK or the pad's Guide) ---- */
+let psel=0;
+const PITEMS=()=>["resume","poptions","pedit"].concat(snapshot()!==started?["prestart"]:[],["phome"]);
+function renderPad(){
+  const X={LP:"X",MP:"Y",HP:"RB",LK:"A",MK:"B",HK:"RT"},letters=TABS[1].rows.find(r=>r.k==="letters").v;
+  const op=TABS[1].rows.find(r=>r.k==="opacity").v/100,sz=TABS[1].rows.find(r=>r.k==="size").v/100;
+  const show=TABS[1].rows.find(r=>r.k==="touch").v;
+  $("#pad").innerHTML=show?Object.keys(POS).map(k=>{const c=k==="stick"?"stick":k.length>2?"sm":"atk "+(k[1]==="P"?"p":"k");
+    return`<div class="pb ${c}" data-k="${k}">${k==="stick"?"":k+(letters&&X[k]?`<small>${X[k]}</small>`:"")}</div>`}).join("")+`<div class="pb sm menu" data-k="MENU">MENU</div>`:"";
+  $("#pad").style.opacity=op;
+  document.querySelectorAll(".pb").forEach(e=>{const k=e.dataset.k,[x,y]=k==="MENU"?[1120,40]:POS[k];e.style.transform=k==="MENU"?"":`scale(${sz})`;
+    e.style.left=(x-e.offsetWidth/2)+"px";e.style.top=(y-e.offsetHeight/2)+"px"});
+  $("#pad .menu")?.addEventListener("click",openPause);
+  const f=TABS[0].rows.find(r=>r.k==="fps").v;
+  $("#fps").style.display=f==="off"?"none":"block";
+  $("#fps").innerHTML=f==="full"?"<b>60</b> fps · 16.7 ms · 1% low 58 · CPU 9.8 ms":"<b>60</b> fps · 16.7 ms";
+}
+function openPause(){psel=0;$("#stage").classList.add("pause");renderPause()}
+function closePause(){$("#stage").classList.remove("pause");renderPad()}
+function renderPause(){
+  const t=T[L],it=PITEMS();if(psel>=it.length)psel=0;
+  $("#ptitle").innerHTML=brush()+`<b>${t.pauseTitle}</b>`;
+  $("#pmenu").innerHTML=it.map((k,i)=>`<div class="orow${i===psel?" sel":""}" data-i="${i}" style="height:46px;font-size:26px">${brush()}<span>${t[k]}</span></div>`).join("");
+  document.querySelectorAll("#pmenu .orow").forEach(e=>e.onclick=()=>{psel=+e.dataset.i;pauseGo()});
+  $("#pdesc").textContent=t["d"+it[psel]];
+  $("#phints").innerHTML=`<span id="pA">${pad("a","A")}${t.confirm}</span><span id="pB">${pad("b","B")}${t.back}</span>`;
+  $("#pA").onclick=pauseGo;$("#pB").onclick=closePause;
+}
+function pauseGo(){
+  const k=PITEMS()[psel];
+  if(k==="resume")closePause();
+  if(k==="poptions"){$("#options").classList.add("open");$("#stage").classList.add("opt");tab=0;row=0;renderOptions()}
+  if(k==="pedit")openEditor();
+  if(k==="prestart"){started=snapshot();TABS.forEach(x=>x.rows.forEach(r=>r.v0=r.v));closePause();say(T[L].prestart)}
+  if(k==="phome")setView("home");
+}
+function setView(v){
+  inGame=v==="game";tab=0;row=0;
+  document.querySelectorAll("#view button").forEach(x=>x.classList.toggle("on",x.dataset.v===v));
+  $("#stage").classList.toggle("ingame",inGame);$("#stage").classList.remove("pause","opt");$("#options").classList.remove("open");
+  if(inGame){started=snapshot();TABS.forEach(x=>x.rows.forEach(r=>r.v0=r.v));renderPad()}
+}
+/* touch buttons: centres in stage units (the TouchPad's default layout) */
+const POS0={stick:[120,420],LP:[860,330],MP:[940,330],HP:[1020,334],LK:[870,412],MK:[950,412],HK:[1030,416],START:[640,40],BACK:[530,40]};
+let POS=JSON.parse(JSON.stringify(POS0)),EDIT=null;
+function openEditor(){
+  const t=T[L];EDIT=JSON.parse(JSON.stringify(POS));
+  const X={LP:"X",MP:"Y",HP:"RB",LK:"A",MK:"B",HK:"RT"};
+  const html=Object.keys(EDIT).map(k=>{const c=k==="stick"?"stick":k.length>2?"sm":"atk "+(k[1]==="P"?"p":"k");
+    return`<div class="tb ${c}" data-k="${k}">${k==="stick"?"":k+(X[k]?`<small>${X[k]}</small>`:"")}</div>`}).join("");
+  $("#editor").innerHTML=html+`<div class="banner">${t.drag.toUpperCase()}</div><div class="bar"><span id="eR">${t.resetAll.toUpperCase()}</span><span id="eC">${t.cancel.toUpperCase()}</span><span id="eS" class="go">${t.saveUse.toUpperCase()}</span></div>`;
+  $("#editor").classList.add("open");$("#stage").classList.add("edit");
+  const place=()=>document.querySelectorAll(".tb").forEach(e=>{const [x,y]=EDIT[e.dataset.k];e.style.left=(x-e.offsetWidth/2)+"px";e.style.top=(y-e.offsetHeight/2)+"px"});
+  place();
+  const sc=()=>$("#fit").clientWidth/1170;
+  document.querySelectorAll(".tb").forEach(e=>e.onpointerdown=ev=>{
+    e.setPointerCapture(ev.pointerId);const k=e.dataset.k,sx=ev.clientX,sy=ev.clientY,[x0,y0]=EDIT[k];
+    e.onpointermove=m=>{EDIT[k]=[Math.max(20,Math.min(1150,x0+(m.clientX-sx)/sc())),Math.max(20,Math.min(520,y0+(m.clientY-sy)/sc()))];place()};
+    e.onpointerup=()=>{e.onpointermove=null}});
+  $("#eR").onclick=()=>{EDIT=JSON.parse(JSON.stringify(POS0));place()};
+  $("#eC").onclick=()=>($("#editor").classList.remove("open"),$("#stage").classList.remove("edit"));
+  $("#eS").onclick=()=>{POS=EDIT;if(inGame)renderPad();($("#editor").classList.remove("open"),$("#stage").classList.remove("edit"));say(t.saveUse)};
+}
+function closeOptions(){$("#options").classList.remove("open");$("#stage").classList.remove("opt");if(inGame)renderPause()}
+function openStats(){
+  const t=T[L],pts=Array.from({length:60},(_,i)=>59.6-Math.abs(Math.sin(i*0.7))*(i%17===0?14:1.4));
+  const path=pts.map((v,i)=>`${i?"L":"M"}${(i/59*1060+10).toFixed(1)},${(140-v*2).toFixed(1)}`).join("");
+  $("#stats").innerHTML=`<div class="head" style="display:flex;gap:20px;align-items:center"><div class="back" style="width:52px;height:52px;border-radius:8px;background:var(--surface);display:grid;place-items:center;cursor:pointer;font-size:24px">‹</div><h2 style="margin:0;font:38px Anton,Impact,sans-serif">${t.statsTitle}</h2></div>
+   <div class="tiles"><div class="tile"><b>5 h 07</b><small>${t.playtime}</small></div><div class="tile"><b>23</b><small>${t.sessions}</small></div>
+   <div class="tile"><b style="color:var(--ok)">59.4</b><small>${t.avg} · fps</small></div><div class="tile"><b style="color:var(--warn)">46.1</b><small>${t.low} · fps</small></div></div>
+   <small style="color:var(--dim)">${t.fps}</small><svg viewBox="0 0 1080 150"><line x1="0" y1="20" x2="1080" y2="20" stroke="#3b3236" stroke-dasharray="6 6"/><path d="${path}" stroke="var(--accent)" stroke-width="3" fill="none"/></svg>`;
+  $("#stats").classList.add("open");
+  $("#stats .back").onclick=()=>$("#stats").classList.remove("open");
+}
+document.addEventListener("keydown",e=>{
+  const k=e.key;
+  if($("#stats").classList.contains("open")){if(k==="Escape"||k==="b")$("#stats").classList.remove("open");return}
+  if($("#editor").classList.contains("open")){if(k==="Escape")($("#editor").classList.remove("open"),$("#stage").classList.remove("edit"));return}
+  if(inGame&&!$("#options").classList.contains("open")){
+    if(!$("#stage").classList.contains("pause")){if(k==="Escape"||k==="m")openPause();return}
+    const n=PITEMS().length;
+    if(k==="ArrowDown")psel=(psel+1)%n; else if(k==="ArrowUp")psel=(psel-1+n)%n;
+    else if(k==="Enter"||k==="a")return pauseGo(); else if(k==="Escape"||k==="b")return closePause(); else return;
+    renderPause();return}
+  if($("#options").classList.contains("open")){
+    const n=tabsNow()[tab].rows.length;
+    if(k==="ArrowDown")row=(row+1)%n; else if(k==="ArrowUp")row=(row-1+n)%n;
+    else if(k==="ArrowRight")step(1); else if(k==="ArrowLeft")step(-1);
+    else if(k==="Enter"||k==="a")step(1);
+    else if(k==="Tab"||k==="e"||k==="q"){e.preventDefault();const m=tabsNow().length;tab=(tab+(k==="q"?m-1:1))%m;row=0}
+    else if(k==="Escape"||k==="b")closeOptions()
+    renderOptions();return}
+  if(k==="ArrowDown")sel=Math.min(5,sel+1); else if(k==="ArrowUp")sel=Math.max(0,sel-1);
+  else if(k==="ArrowLeft")sel=0; else if(k==="ArrowRight"&&sel===0)sel=1;
+  else if(k==="Enter"||k==="a")return activate(); else return;
+  e.preventDefault();render();
+});
+$("#creator").onclick=()=>{sel=0;render();activate()};
+document.querySelectorAll("#lang button").forEach(b=>b.onclick=()=>{L=b.dataset.l;document.querySelectorAll("#lang button").forEach(x=>x.classList.toggle("on",x===b));render()});
+document.querySelectorAll("#view button").forEach(b=>b.onclick=()=>setView(b.dataset.v));
+document.querySelectorAll("#state button").forEach(b=>b.onclick=()=>{ready=b.dataset.s==="ready";document.querySelectorAll("#state button").forEach(x=>x.classList.toggle("on",x===b));render()});
+const logo=new Image();logo.onerror=()=>{$("#logo").classList.add("none");$("#logo").innerHTML="ULTRA<br>STREET FIGHTER IV"};logo.src="../../Imgs/Logo.png";
+function fit(){const w=$("#fit").clientWidth;$("#stage").style.transform=`scale(${w/1170})`}
+addEventListener("resize",fit);fit();render();
+</script>
+</body>
+</html>

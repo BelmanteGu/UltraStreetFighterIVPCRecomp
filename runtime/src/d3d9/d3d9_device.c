@@ -39,7 +39,7 @@ static uint32_t GetAdapterIdentifier(CPU *c, uint32_t a) {
 static uint32_t modes[][2] = {{640, 480}, {800, 600}, {1024, 768}, {1280, 720}, {1280, 1024}, {1366, 768},
                                     {1600, 900}, {1920, 1080}, {2560, 1440}, {3840, 2160},
                                     {1920, 800}, {2560, 1080}, {3440, 1440}, {3840, 1600}, {5120, 1440},   /* 21:9, 32:9 */
-                                    {0, 0}, {0, 0}, {0, 0}, {0, 0}};   /* the screen's shape (USF_AUTO_RES), filled at first use */
+                                    {0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}};   /* the screen's shape (USF_AUTO_RES), filled at first use */
 static int nmodes = 15;
 #define NMODES nmodes
 static void auto_mode(void) {
@@ -47,7 +47,7 @@ static void auto_mode(void) {
     static int done;
     if (done) return;
     done = 1;
-    for (int i = 0; i < 4; i++) if (usf_screen_mode(i, &modes[nmodes][0], &modes[nmodes][1])) nmodes++;
+    for (int i = 0; i < 6; i++) if (usf_screen_mode(i, &modes[nmodes][0], &modes[nmodes][1])) nmodes++;
 }
 static uint32_t GetAdapterModeCount(CPU *c, uint32_t a) { (void)c; (void)a; auto_mode(); return NMODES; }
 static uint32_t EnumAdapterModes(CPU *c, uint32_t a) {
@@ -275,7 +275,8 @@ static uint32_t GetCreationParameters(CPU *c, uint32_t a) { (void)c; W32(ARG(1),
 static uint32_t GetSwapChain(CPU *c, uint32_t a) { (void)c; if (!g_swapchain) g_swapchain = d3d_new(OBJ_SWAPCHAIN, NULL); W32(ARG(2), g_swapchain); return 0; }
 static uint32_t GetNumberOfSwapChains(CPU *c, uint32_t a) { (void)c; (void)a; return 1; }
 static uint32_t Reset(CPU *c, uint32_t a) { (void)c; make_backbuffer(ARG(1)); r_init(g_dev.bb_w, g_dev.bb_h); return 0; }
-static uint32_t Present(CPU *c, uint32_t a) { (void)c; (void)a; r_present(); g_dev.frames++; return 0; }
+void usf_perf_frame(void);   /* android_perf.c */
+static uint32_t Present(CPU *c, uint32_t a) { (void)c; (void)a; r_present(); g_dev.frames++; usf_perf_frame(); return 0; }
 static uint32_t GetBackBuffer(CPU *c, uint32_t a) { (void)c; W32(ARG(4), g_dev.backbuffer); return 0; }
 static uint32_t GetRasterStatus(CPU *c, uint32_t a) { (void)c; memset(HOST(ARG(2)), 0, 8); return 0; }
 static uint32_t SetRenderTarget(CPU *c, uint32_t a) { (void)c; if (ARG(1) < 4) g_dev.rt[ARG(1)] = ARG(2); return 0; }
@@ -442,7 +443,7 @@ HleFn vt_device[119] = {
     SetPSConstI, ok, SetPSConstB, ok, ok, ok, ok, CreateQuery};
 
 /* IDirect3DSwapChain9 */
-static uint32_t sc_Present(CPU *c, uint32_t a) { (void)c; (void)a; r_present(); g_dev.frames++; return 0; }
+static uint32_t sc_Present(CPU *c, uint32_t a) { (void)c; (void)a; r_present(); g_dev.frames++; usf_perf_frame(); return 0; }
 static uint32_t sc_GetBackBuffer(CPU *c, uint32_t a) { (void)c; W32(ARG(3), g_dev.backbuffer); return 0; }
 static uint32_t sc_GetDisplayMode(CPU *c, uint32_t a) { (void)c; W32(ARG(1), g_dev.bb_w); W32(ARG(1) + 4, g_dev.bb_h); W32(ARG(1) + 8, 60); W32(ARG(1) + 12, g_dev.bb_fmt); return 0; }
 static uint32_t sc_GetDevice(CPU *c, uint32_t a) { (void)c; W32(ARG(1), g_device_guest); return 0; }

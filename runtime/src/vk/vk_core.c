@@ -15,6 +15,9 @@
 
 #include "vk_int.h"
 #include "../movie.h"
+#ifdef __ANDROID__
+#include <android/log.h>
+#endif
 
 extern SDL_Window *g_window;
 Vk vk;
@@ -470,6 +473,12 @@ static void fps_log(void) {
         fprintf(stderr, "usf: %.1f fps, %u draws/frame, ring %u KB | cpu %.1f ms/f, draws %.2f ms/f, gpu wait %.1f ms/f, worst frame %.1f ms\n",
                 (g_dev.frames - f0) * 1000.0 / (t - t0), (g_dev.draws - d0) / nf, vk.ring_used >> 10,
                 (c - c0) / nf, vk_render_ms / nf, fence_wait_ms / nf, worst);
+#ifdef __ANDROID__
+        /* the app's FPS counter and statistics (the design system's PerfLog / FpsStats read this tag from logcat) */
+        __android_log_print(ANDROID_LOG_INFO, "UsfPerf", "[perf] %.1f fps (avg %.1f ms, worst %.1f ms; game %.1f, swap %.1f, renderer %.2f ms)",
+                            (g_dev.frames - f0) * 1000.0 / (t - t0), (t - t0) / nf, worst, (c - c0) / nf, fence_wait_ms / nf,
+                            vk_render_ms / nf);
+#endif
         vk_render_ms = 0;
         t0 = t; f0 = g_dev.frames; d0 = g_dev.draws; c0 = c; fence_wait_ms = 0; worst = 0;
     }
