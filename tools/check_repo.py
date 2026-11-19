@@ -14,7 +14,7 @@ FORBIDDEN_SUFFIX = (".dll", ".exe", ".pdb", ".rdc", ".keys", ".jks", ".keystore"
                     # Dimps / USFIV data formats
                     ".emz", ".emb", ".emm", ".emo", ".ema", ".eaf", ".csb", ".bac", ".bcm", ".bsp", ".m4s", ".usm", ".gfx", ".spv")
 FORBIDDEN_NAME = ("signature",)
-BINARY_OK = (".jpg", ".jpeg", ".png", ".gif", ".webp")  # screenshots: not counted in lines
+BINARY_OK = (".jpg", ".jpeg", ".png", ".gif", ".webp", ".ttf", ".otf")  # screenshots, fonts: not counted in lines
 
 
 def git_files():
