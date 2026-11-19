@@ -25,6 +25,16 @@ LIFTED=private/lifted_cryptopp OBJ=private/obj_cryptopp sh tools/lift/build_chec
 sh runtime/build.sh
 ```
 
+**Renderer: DXVK native.** The game's Direct3D 9 goes to DXVK built as a native Linux library (DXVK 3.1.1, SDL3
+window system), loaded at run time from `private/dxvk/libdxvk_d3d9.so` (`USF_DXVK_LIB=path` for another;
+`USF_DXVK=0` falls back to the runtime's old renderer in `runtime/src/vk`). Build it once (meson, ninja, glslang):
+
+```sh
+sh tools/build_dxvk.sh             # private/deps/dxvk (v3.1.1) -> private/dxvk/libdxvk_d3d9.so
+```
+
+`USF_FPS=n` sets DXVK's frame limiter (default 60, 0 = uncapped), `USF_VSYNC=1` adds vsync.
+
 Keyboard (player 1): arrows or WASD move, U I O = light / medium / heavy punch, J K L = light / medium / heavy kick,
 Enter = Start, Backspace / Esc = Back, Q / E = 3 punches / 3 kicks. Controllers work through SDL3.
 
@@ -33,6 +43,7 @@ Enter = Start, Backspace / Esc = Back, Q / E = 3 punches / 3 kicks. Controllers 
 Needs the Android SDK (build-tools 35, platform 35), NDK r28c, a JDK 17 and an SDL3 3.4 Android build. No Gradle.
 
 ```sh
+sh tools/android/build_dxvk_mobile.sh   # libdxvk_d3d9.so: DXVK for Vulkan 1.1 (dxvk-native 1.9.2b + mobile patches)
 sh tools/android/build_native.sh   # libmain.so: runtime + recompiled game (arm64) + shaderc; libSDL3.so
 sh tools/android/build_apk.sh      # private/android/usfiv-pc.apk (aapt2, javac, d8, zipalign, apksigner)
 adb install -r private/android/usfiv-pc.apk

@@ -12,11 +12,13 @@
 #include <string.h>
 
 #include "d3d9.h"
+#include "dxvk_bridge.h"
 
 #define D3DXERR_INVALIDDATA 0x88760B59u
 #define FOURCC(a, b, c, d) ((uint32_t)(a) | (uint32_t)(b) << 8 | (uint32_t)(c) << 16 | (uint32_t)(d) << 24)
 
-static uint32_t dds_format(uint32_t h) {          /* h: guest address of the DDS header (after "DDS ") */
+uint32_t d3dx_dds_format(uint32_t h);                    /* also used by dxvk_d3dx.c */
+uint32_t d3dx_dds_format(uint32_t h) {          /* h: guest address of the DDS header (after "DDS ") */
     uint32_t pf = h + 72, flags = R32(pf + 4), fourcc = R32(pf + 8), bits = R32(pf + 12);
     uint32_t rm = R32(pf + 16), gm = R32(pf + 20), bm = R32(pf + 24), am = R32(pf + 28);
     if (flags & 4u) return fourcc;                                  /* DDPF_FOURCC: DXTn, or a D3DFMT number */
@@ -44,7 +46,7 @@ static uint32_t from_dds(uint32_t src, uint32_t size, uint32_t want_levels, uint
     if (size < 128 || R32(src) != FOURCC('D', 'D', 'S', ' ')) return D3DXERR_INVALIDDATA;
     uint32_t h = src + 4;
     uint32_t height = R32(h + 8), width = R32(h + 12), mips = R32(h + 24), caps2 = R32(h + 108);
-    uint32_t fmt = dds_format(h);
+    uint32_t fmt = d3dx_dds_format(h);
     if (!fmt || !width || !height) return D3DXERR_INVALIDDATA;
     if (!mips) mips = 1;
     if (getenv("USF_TEXLOG")) fprintf(stderr, "DDS %ux%u mips %u fmt %u flags %x pitch %u bits %u size %u\n", width, height, mips, fmt, R32(h + 4), R32(h + 16),
@@ -87,6 +89,7 @@ uint32_t x_D3DXCreateTextureFromFileInMemoryEx(CPU *c, uint32_t a) {
         FILE *f = fopen(fn, "wb");
         if (f) { fwrite(HOST(ARG(1)), 1, ARG(2), f); fclose(f); }
     }
+    if (dxb_enabled()) return dxb_d3dx_texture(c, ARG(0), ARG(1), ARG(2), ARG(5), ARG(6), ARG(8), ARG(12), ARG(14), 2);
     uint32_t r = from_dds(ARG(1), ARG(2), ARG(5), ARG(6), ARG(8), ARG(12), ARG(14), 0);
     if (r) usf_log("D3DXCreateTextureFromFileInMemoryEx: not a DDS we read (%08x...)\n", R32(ARG(1)));
     return r;
@@ -94,7 +97,7 @@ uint32_t x_D3DXCreateTextureFromFileInMemoryEx(CPU *c, uint32_t a) {
 
 /* (device, data, size, edge, mips, usage, format, pool, filter, mipfilter, colorkey, info, palette, out) */
 uint32_t x_D3DXCreateCubeTextureFromFileInMemoryEx(CPU *c, uint32_t a) {
-    (void)c;
+    if (dxb_enabled()) return dxb_d3dx_texture(c, ARG(0), ARG(1), ARG(2), ARG(4), ARG(5), ARG(7), ARG(11), ARG(13), 3);
     return from_dds(ARG(1), ARG(2), ARG(4), ARG(5), ARG(7), ARG(11), ARG(13), 1);
 }
 
@@ -141,39 +144,60 @@ static int px_put(uint32_t f, uint8_t *p, const uint8_t c[4]) {
     return 1;
 }
 
-/* (dest surface, dest palette, dest rect, src memory, src format, src pitch, src palette, src rect, filter, key)
- * Copies the source rectangle to the destination rectangle's corner (no scaling); converts between the formats above. */
-uint32_t x_D3DXLoadSurfaceFromMemory(CPU *c, uint32_t a) {
-    (void)c;
-    D3DObj *d = d3d_obj(ARG(0));
-    if (!d) return 0x8876086Cu;
+/* Copies the source rectangle of (src memory, format, pitch, rect) to the destination rectangle's corner of a
+ * surface whose memory is at dbase (pitch, format, size, size in bytes), converting between the formats above. */
+static int load_into(uint8_t *dbase, uint32_t dpitch, uint32_t dfmt, uint32_t dw, uint32_t dh, uint32_t dsize, uint32_t a) {
     uint32_t sfmt = ARG(4), spitch = ARG(5), drect = ARG(2), rect = ARG(7);
     uint32_t sx = rect ? R32(rect) : 0, sy = rect ? R32(rect + 4) : 0;
-    uint32_t w = rect ? R32(rect + 8) - sx : d->width, h = rect ? R32(rect + 12) - sy : d->height;
+    uint32_t w = rect ? R32(rect + 8) - sx : dw, h = rect ? R32(rect + 12) - sy : dh;
     uint32_t dx = drect ? R32(drect) : 0, dy = drect ? R32(drect + 4) : 0;
-    if (dx + w > d->width) w = d->width > dx ? d->width - dx : 0;
-    if (dy + h > d->height) h = d->height > dy ? d->height - dy : 0;
-    uint32_t sbpp = d3d_format_bpp(sfmt) / 8, dbpp = d3d_format_bpp(d->format) / 8;
-    if (sfmt == d->format) {
+    if (dx + w > dw) w = dw > dx ? dw - dx : 0;
+    if (dy + h > dh) h = dh > dy ? dh - dy : 0;
+    uint32_t sbpp = d3d_format_bpp(sfmt) / 8, dbpp = d3d_format_bpp(dfmt) / 8;
+    if (sfmt == dfmt) {
         int blk = d3d_format_block(sfmt);
         uint32_t rows = blk ? (h + 3) / 4 : h, row = d3d_pitch(sfmt, w);
         uint32_t soff = blk ? sy / 4 * spitch + d3d_pitch(sfmt, sx) : sy * spitch + sx * sbpp;
-        uint32_t doff = blk ? dy / 4 * d->pitch[0] + d3d_pitch(sfmt, dx) : dy * d->pitch[0] + dx * dbpp;
-        for (uint32_t y = 0; y < rows && doff + y * d->pitch[0] < d->size[0]; y++)
-            memcpy(HOST(d->mem[0][0] + doff + y * d->pitch[0]), HOST(ARG(3) + soff + y * spitch), row);
-    } else {
-        uint8_t px[4];
-        if (d3d_format_block(sfmt) || d3d_format_block(d->format) || !px_get(sfmt, (const uint8_t *)"\0\0\0\0", px) ||
-            !px_put(d->format, px, px)) {
-            usf_log("D3DXLoadSurfaceFromMemory: format %u -> %u not converted\n", sfmt, d->format);
-            return 0;
-        }
-        for (uint32_t y = 0; y < h; y++) {
-            const uint8_t *sp = HOST(ARG(3) + (sy + y) * spitch + sx * sbpp);
-            uint8_t *dp = HOST(d->mem[0][0] + (dy + y) * d->pitch[0] + dx * dbpp);
-            for (uint32_t x = 0; x < w; x++) { px_get(sfmt, sp + x * sbpp, px); px_put(d->format, dp + x * dbpp, px); }
-        }
+        uint32_t doff = blk ? dy / 4 * dpitch + d3d_pitch(sfmt, dx) : dy * dpitch + dx * dbpp;
+        for (uint32_t y = 0; y < rows && doff + y * dpitch < dsize; y++)
+            memcpy(dbase + doff + y * dpitch, HOST(ARG(3) + soff + y * spitch), row);
+        return 1;
     }
+    uint8_t px[4];
+    if (d3d_format_block(sfmt) || d3d_format_block(dfmt) || !px_get(sfmt, (const uint8_t *)"\0\0\0\0", px) ||
+        !px_put(dfmt, px, px)) {
+        usf_log("D3DXLoadSurfaceFromMemory: format %u -> %u not converted\n", sfmt, dfmt);
+        return 0;
+    }
+    for (uint32_t y = 0; y < h; y++) {
+        const uint8_t *sp = HOST(ARG(3) + (sy + y) * spitch + sx * sbpp);
+        uint8_t *dp = dbase + (dy + y) * dpitch + dx * dbpp;
+        for (uint32_t x = 0; x < w; x++) { px_get(sfmt, sp + x * sbpp, px); px_put(dfmt, dp + x * dbpp, px); }
+    }
+    return 1;
+}
+
+/* (dest surface, dest palette, dest rect, src memory, src format, src pitch, src palette, src rect, filter, key)
+ * No scaling. A DXVK surface (the renderer) is locked whole in DXVK and written there; the bridge's guest copies of
+ * texture levels are then refreshed at their next lock (dxb_gpu_epoch). */
+uint32_t x_D3DXLoadSurfaceFromMemory(CPU *c, uint32_t a) {
+    (void)c;
+    Wrap *dw = dxb_of(ARG(0));
+    if (dw) {
+        uint32_t desc[8];
+        dxb_method(dw->nat, 12)(dw->nat, (uint64_t)(uintptr_t)desc, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);   /* GetDesc */
+        struct { int32_t pitch; int32_t pad; uint8_t *bits; } lr = {0};
+        if ((int32_t)dxb_method(dw->nat, 13)(dw->nat, (uint64_t)(uintptr_t)&lr, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0) < 0)
+            return 0x8876086Cu;
+        uint32_t rows = d3d_format_block(desc[0]) ? (desc[7] + 3) / 4 : desc[7];
+        load_into(lr.bits, (uint32_t)lr.pitch, desc[0], desc[6], desc[7], (uint32_t)lr.pitch * rows, a);
+        dxb_method(dw->nat, 14)(dw->nat, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);                            /* UnlockRect */
+        dxb_gpu_epoch++;
+        return 0;
+    }
+    D3DObj *d = d3d_obj(ARG(0));
+    if (!d) return 0x8876086Cu;
+    if (!load_into(HOST(d->mem[0][0]), d->pitch[0], d->format, d->width, d->height, d->size[0], a)) return 0;
     d->version++;
     D3DObj *p = d3d_obj(d->parent);
     if (p) p->version++;

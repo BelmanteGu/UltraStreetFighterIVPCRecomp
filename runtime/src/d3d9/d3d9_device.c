@@ -50,6 +50,16 @@ static void auto_mode(void) {
     for (int i = 0; i < 6; i++) if (usf_screen_mode(i, &modes[nmodes][0], &modes[nmodes][1])) nmodes++;
 }
 static uint32_t GetAdapterModeCount(CPU *c, uint32_t a) { (void)c; (void)a; auto_mode(); return NMODES; }
+/* the same list for the DXVK bridge (dxvk_bridge.c answers the game's mode questions with it, not the PC's modes) */
+int d3d_mode_count(void);
+int d3d_mode_count(void) { auto_mode(); return NMODES; }
+int d3d_mode_get(int i, uint32_t *w, uint32_t *h);
+int d3d_mode_get(int i, uint32_t *w, uint32_t *h) {
+    auto_mode();
+    if (i < 0 || i >= NMODES) return 0;
+    *w = modes[i][0]; *h = modes[i][1];
+    return 1;
+}
 static uint32_t EnumAdapterModes(CPU *c, uint32_t a) {
     (void)c;
     auto_mode();
@@ -164,9 +174,16 @@ HleFn vt_d3d9[17] = {qi, addref, release, ok, GetAdapterCount, GetAdapterIdentif
                      EnumAdapterModes, GetAdapterDisplayMode, ok, ok, CheckMultiSample, ok, ok, D3D9GetDeviceCaps,
                      GetAdapterMonitor, CreateDevice};
 
+/* the ultrawide (Hor+) patch for the DXVK bridge's CreateDevice / Reset */
+void d3d_apply_aspect(uint32_t w, uint32_t h);
+void d3d_apply_aspect(uint32_t w, uint32_t h) { apply_aspect(w, h); }
+
 uint32_t x_Direct3DCreate9(CPU *c, uint32_t a) {
     (void)c;
     usf_log("Direct3DCreate9(%u)\n", ARG(0));
+    int dxb_enabled(void);
+    uint32_t dxb_create9(uint32_t sdk);
+    if (dxb_enabled()) return dxb_create9(ARG(0));             /* DXVK native (dxvk_bridge.c), the renderer */
     if (!g_d3d9_guest) g_d3d9_guest = d3d_new(OBJ_D3D9, NULL);
     return g_d3d9_guest;
 }

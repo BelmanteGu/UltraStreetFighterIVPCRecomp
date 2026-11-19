@@ -3,6 +3,23 @@
 Dated entries, newest first. Each entry says what was done, what was verified (and where) and links its study and
 screenshots.
 
+## 2026-11-19: M15, Direct3D 9 through DXVK native (the renderer, on the PC and on Android)
+
+- **DXVK native replaces the runtime's own Direct3D 9 renderer**, as in the Sonic & All-Stars Racing Transformed PC
+  port (whose bridge this is): the game's D3D9 calls go to DXVK built as a native library (`libdxvk_d3d9.so`: DXVK
+  3.1.1 on the PC, dxvk-native 1.9.2b with the mobile patches for Vulkan 1.1 on Android), loaded at run time.
+  `runtime/src/d3d9/dxvk_bridge.c` (wrappers, calls by method signature, special methods), `dxvk_locks.c` (locks:
+  guest copies written back on Unlock, lazy dynamic buffers, buffer rings, readbacks), `dxvk_present.c` (statistics,
+  captures, Android `[perf]` line and performance hints), `dxvk_sigs.c`, `dxvk_d3dx.c` (DDS textures).
+- USF4-specific, added to the bridge: the display modes are the runtime's list (the phone shapes 270-1080 lines and
+  the ultrawide modes), the ultrawide Hor+ patch is applied at CreateDevice / Reset from the back buffer's shape, the
+  DirectShow anime movies are drawn over the back buffer before Present (an off-screen DXVK surface scaled with
+  StretchRect, 16:9 kept), and `D3DXLoadSurfaceFromMemory` writes into DXVK surfaces (format conversion kept).
+- Not carried over: the old renderer's 2D rescaling for ultrawide (Scaleform / HUD at 21:9), its captures of single
+  textures. `USF_DXVK=0` still selects the old renderer.
+- **Built, not run yet** (2026-11-19): the PC executable, `libmain.so` and the APK (with `libdxvk_d3d9.so`) compile
+  and link; the runs on the PC and the S23 come next.
+
 ## 2026-11-15: M14, the Android launcher in the game's style; pause menu and options in game
 
 - The launcher is the approved mockup ([mockups/launcher.html](mockups/launcher.html)) drawn natively on the S23
