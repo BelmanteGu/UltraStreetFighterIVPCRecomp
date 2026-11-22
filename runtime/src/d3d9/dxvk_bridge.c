@@ -239,6 +239,17 @@ static uint32_t dispatch(CPU *c, uint32_t a, int slot) {
             break;
         }
     }
+    uint32_t *vs_code = NULL, vs_hash = 0;              /* CreateVertexShader: the rewritten bytecode (ultrawide) */
+    int vs_reg = 0;
+    if (w->type == DXB_DEVICE && slot == 91 && ARG(1)) {
+        uint32_t nn = 0, no = 0;
+        vs_code = dxb_aspect_patch((const uint32_t *)HOST(ARG(1)), &nn, &no, &vs_reg);
+        vs_hash = dxb_aspect_hash((const uint32_t *)HOST(ARG(1)), no);
+        if (vs_code) x[0] = (uint64_t)(uintptr_t)vs_code;
+    }
+    int draw = w->type == DXB_DEVICE && slot >= 81 && slot <= 84;
+    if (w->type == DXB_DEVICE) dxb_aspect_track(slot, c, a);
+    if (draw) dxb_aspect_before_draw(w->nat, slot, c, a);
     if (w->type == DXB_DEVICE) switch (slot) {
     case 100: if (ARG(1) < 16) { dxb_stream_buf[ARG(1)] = ARG(2); dxb_stream_off[ARG(1)] = ARG(3); dxb_stream_stride[ARG(1)] = ARG(4); } break;
     case 102: if (ARG(1) < 16) dxb_stream_freq[ARG(1)] = ARG(2); break;
@@ -275,6 +286,8 @@ static uint32_t dispatch(CPU *c, uint32_t a, int slot) {
     }
     uint32_t r = (uint32_t)dxb_method(w->nat, slot)(w->nat, x[0], x[1], x[2], x[3], x[4], x[5], x[6], x[7], x[8],
                                                     x[9], x[10]);
+    if (draw) dxb_aspect_after_draw(w->nat);
+    if (w->type == DXB_STATEBLOCK && slot == 5) dxb_aspect_dirty();   /* Apply: c255 may be the state block's */
     if (w->type == DXB_DEVICE && (int32_t)r < 0 && getenv("USF_DXB_FAILLOG")) {   /* (analysis) failed calls */
         static int nfail;
         if (nfail++ < 40) {
@@ -286,6 +299,12 @@ static uint32_t dispatch(CPU *c, uint32_t a, int slot) {
     }
     for (int k = 0; k < nout; k++)
         if (out_at[k]) W32(out_at[k], outs[k] ? dxb_wrap(outs[k], out_type(out_kind[k], outs[k])) : 0);
+    if (w->type == DXB_DEVICE && slot == 91) {
+        Wrap *v = ARG(2) ? dxb_of(R32(ARG(2))) : NULL;
+        if (v) { v->patched = vs_code != NULL; v->vs_hash = vs_hash; v->aspect_reg = vs_reg; }
+        free(vs_code);
+    }
+    if (w->type == DXB_DEVICE && slot == 86 && ARG(2)) dxb_aspect_decl(dxb_of(R32(ARG(2))), ARG(1));
     return r;
 }
 
@@ -359,6 +378,7 @@ __attribute__((noinline)) static uint32_t special(CPU *c, uint32_t a, Wrap *w, i
             dxb_dev_guest = dev ? dxb_wrap(dev, DXB_DEVICE) : 0;
             void d3d_apply_aspect(uint32_t w, uint32_t h);
             if ((int32_t)r >= 0) d3d_apply_aspect(R32(ARG(5)), R32(ARG(5) + 4));   /* ultrawide: the back buffer's shape */
+            if ((int32_t)r >= 0) dxb_aspect_device(R32(ARG(5)), R32(ARG(5) + 4));
             W32(ARG(6), dxb_dev_guest);
             fprintf(stderr, "usf: DXVK device %ux%u -> %08x\n", R32(ARG(5)), R32(ARG(5) + 4), r);
             return r;
@@ -381,6 +401,7 @@ __attribute__((noinline)) static uint32_t special(CPU *c, uint32_t a, Wrap *w, i
             if (slot == 13) W32(ARG(2), sc ? dxb_wrap(sc, DXB_SWAPCHAIN) : 0);
             void d3d_apply_aspect(uint32_t w, uint32_t h);
             if (slot == 16 && (int32_t)r >= 0) d3d_apply_aspect(R32(ARG(1)), R32(ARG(1) + 4));
+            if (slot == 16 && (int32_t)r >= 0) dxb_aspect_device(R32(ARG(1)), R32(ARG(1) + 4));
             return r;
         }
         case 17: {                                        /* Present(src, dst, window, dirty) */

@@ -135,6 +135,7 @@ static void shot_if_wanted(void *dev, void *chain) {
 /* ---- after each Present: frame count, statistics, captures, performance hints ---- */
 void dxb_after_present(void *dev, void *chain) {
     g_dev.frames++;
+    dxb_aspect_frame_end();
     static struct timespec t0, c0, last;
     static uint32_t f0, d0;
     static double worst;

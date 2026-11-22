@@ -41,6 +41,12 @@ typedef struct {
     uint32_t rb_n;             /* readbacks made */
     int rb_open, rb_off;       /* a readback lock is open (no DXVK lock to undo); -1: readback not possible */
     Lock *locks;
+    uint32_t vs_hash;          /* vertex shaders: FNV-1a of the game's bytecode (dxvk_aspect.c) */
+    int patched;               /* vertex shaders: rewritten to scale the position by c[aspect_reg] */
+    int aspect_reg;
+    int16_t pos_off, pos_kind; /* vertex declarations: the position's offset and kind (2..4 floats, -4 pretransformed) */
+    uint32_t usage;            /* textures: level 0's usage, once asked (usage_known) */
+    int usage_known;
 } Wrap;
 
 extern const char *const dxb_sig_d3d9[17], *const dxb_sig_device[119], *const dxb_sig_texture[22],
@@ -84,6 +90,16 @@ uint32_t dxb_unlock_buffer(Wrap *w);
 void dxb_flush_range(Wrap *w, uint32_t lo, uint32_t hi);
 void dxb_flush_draw(int indexed, uint32_t type, int32_t base, uint32_t first, uint32_t num, uint32_t start_index,
                     uint32_t prims);
+/* dxvk_aspect.c: ultrawide 2D */
+uint32_t *dxb_aspect_patch(const uint32_t *code, uint32_t *n, uint32_t *n_orig, int *reg);
+uint32_t dxb_aspect_hash(const uint32_t *code, uint32_t ntok);
+void dxb_aspect_device(uint32_t w, uint32_t h);
+void dxb_aspect_frame_end(void);
+void dxb_aspect_decl(Wrap *d, uint32_t elems);
+void dxb_aspect_track(int slot, CPU *c, uint32_t a);
+void dxb_aspect_dirty(void);
+int dxb_aspect_before_draw(void *dev, int slot, CPU *c, uint32_t a);
+void dxb_aspect_after_draw(void *dev);
 /* dxvk_present.c */
 void dxb_after_present(void *dev, void *chain);
 void dxb_movie_draw(void *dev, void *chain);
