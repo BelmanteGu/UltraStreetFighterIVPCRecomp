@@ -23,6 +23,7 @@
 #include <unistd.h>
 
 #include "hle.h"
+#include "packfile.h"
 
 typedef struct { int fd; char path[1024]; int names; } File;   /* names: a .m4s (button names, below) */
 
@@ -135,6 +136,7 @@ static uint32_t create_file(CPU *c, uint32_t a, int wide) {
     }
     if (fl & O_CREAT) { char dir[1024]; snprintf(dir, sizeof dir, "%s", path); char *s = strrchr(dir, '/'); if (s) { *s = 0; mkdirs(dir); } }
     int fd = open(path, fl, 0644);
+    if (fd < 0 && errno == ENOENT && fl == O_RDONLY) fd = pack_open(path);   /* stored compressed: name.usz */
     usf_log("CreateFile(%s) -> fd %d\n", path, fd);
     if (fd < 0) { set_errno_error(c); return 0xFFFFFFFFu; }
     struct stat st;
@@ -280,7 +282,8 @@ uint32_t k32_GetFileInformationByHandle(CPU *c, uint32_t a) {
 
 static uint32_t attrs(const char *path) {
     struct stat st;
-    if (stat(path, &st)) return 0xFFFFFFFFu;
+    char usz[1100];
+    if (stat(path, &st)) return pack_find(path, usz, sizeof usz) ? 0x80u : 0xFFFFFFFFu;
     return S_ISDIR(st.st_mode) ? 0x10u : 0x80u;
 }
 uint32_t k32_GetFileAttributesA(CPU *c, uint32_t a) {
@@ -332,18 +335,21 @@ typedef struct { DIR *d; char dir[1024]; char pat[256]; int wide; } Find;
 static int find_next(Find *f, uint32_t out) {
     struct dirent *e;
     while ((e = readdir(f->d))) {
-        if (fnmatch(f->pat, e->d_name, FNM_CASEFOLD)) continue;
+        char name[300];
+        int packed = pack_entry_name(e->d_name, name, sizeof name);   /* name.usz is listed as name */
+        if (fnmatch(f->pat, name, FNM_CASEFOLD)) continue;
         char full[1400];
         snprintf(full, sizeof full, "%s/%s", f->dir, e->d_name);
         struct stat st;
         if (stat(full, &st)) continue;
+        if (packed) st.st_size = (off_t)pack_size(full);
         uint32_t size = f->wide ? 592u : 320u;
         memset(HOST(out), 0, size);
         W32(out, S_ISDIR(st.st_mode) ? 0x10u : 0x80u);
         W64(out + 4, ft_of(st.st_mtim)); W64(out + 12, ft_of(st.st_atim)); W64(out + 20, ft_of(st.st_mtim));
         W32(out + 28, (uint32_t)((uint64_t)st.st_size >> 32)); W32(out + 32, (uint32_t)st.st_size);
-        if (f->wide) utf8_to_w(e->d_name, out + 44, 260);
-        else snprintf((char *)HOST(out + 44), 260, "%s", e->d_name);
+        if (f->wide) utf8_to_w(name, out + 44, 260);
+        else snprintf((char *)HOST(out + 44), 260, "%s", name);
         return 1;
     }
     return 0;

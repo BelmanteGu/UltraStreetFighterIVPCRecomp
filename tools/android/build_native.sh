@@ -54,7 +54,7 @@ usf_callsites_blob_end:
 EOF
 $CC -c $OBJ/callsites_blob.S -o $OBJ/callsites_blob.o
 $CXX -shared -o $OUT/libmain.so $OBJ/*.o private/obj/a64/lifted_[0-9]*.o $EXTRA $SHADERC $FFL \
-  -L$SDL3_ANDROID -lSDL3 -lvulkan -landroid -llog -lm -static-libstdc++ -Wl,--gc-sections -Wl,-z,max-page-size=16384 -Wl,--exclude-libs,ALL
+  -L$SDL3_ANDROID -lSDL3 -lvulkan -landroid -llog -lz -lm -static-libstdc++ -Wl,--gc-sections -Wl,-z,max-page-size=16384 -Wl,--exclude-libs,ALL
 cp $SDL3_ANDROID/libSDL3.so $OUT/
 [ -n "${USF_KEEP_SYMBOLS:-}" ] || $TC/llvm-strip --strip-debug $OUT/libmain.so
 ls -la $OUT

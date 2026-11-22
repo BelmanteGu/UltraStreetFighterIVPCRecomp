@@ -18,5 +18,5 @@ if [ -d private/obj_cryptopp/x64 ]; then                     # the lifted crypto
   clang -O2 -ffp-contract=off -fwrapv -fno-strict-aliasing -Iruntime/include -Iprivate/lifted_cryptopp -c private/lifted_cryptopp/lifted_table.c -o private/build/obj/lifted_table_cryptopp.o
   EXTRA="private/obj_cryptopp/x64/lifted_[0-9]*.o"
 fi
-clang -o private/build/usfiv private/build/obj/*.o private/obj/x64/lifted_[0-9]*.o $EXTRA -lm -lpthread -lvulkan -lshaderc_shared $(pkg-config --libs sdl3 libavformat libavcodec libswscale libswresample libavutil)
+clang -o private/build/usfiv private/build/obj/*.o private/obj/x64/lifted_[0-9]*.o $EXTRA -lm -lz -lpthread -lvulkan -lshaderc_shared $(pkg-config --libs sdl3 libavformat libavcodec libswscale libswresample libavutil)
 echo "built private/build/usfiv"
