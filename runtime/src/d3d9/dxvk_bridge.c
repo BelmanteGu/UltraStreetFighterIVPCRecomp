@@ -117,6 +117,11 @@ Wrap *dxb_of(uint32_t g) {
 void *dxb_nat(uint32_t g) { Wrap *w = dxb_of(g); return w ? w->nat : NULL; }
 
 static uint32_t vtable_of(int type);
+static void unwrap(Wrap *w);
+/* The wrapper of a DXVK object, made once. A wrapper found for the address with another type is stale: DXVK freed
+ * that object without the game's Release reaching 0 (a texture's surface: its Release counts the texture's
+ * references, so its wrapper outlives the texture) and a new object of another type took the address. Seen in USF4:
+ * a new texture got the old surface's vtable, and GetSurfaceLevel (slot 18, past a surface's 17) called garbage. */
 uint32_t dxb_wrap(void *nat, int type) {
     if (!nat) return 0;
     pthread_mutex_lock(&dxb_wlock);
@@ -126,6 +131,12 @@ uint32_t dxb_wrap(void *nat, int type) {
         hvals = calloc(HASH, sizeof *hvals);
     }
     uint32_t i = hfind(nat);
+    if (i && dxb_wraps[i].type != type && !((dxb_wraps[i].type == DXB_VB || dxb_wraps[i].type == DXB_IB) && dxb_wraps[i].ring_on > 0)) {
+        pthread_mutex_unlock(&dxb_wlock);
+        unwrap(&dxb_wraps[i]);                           /* the stale wrapper goes; the game no longer uses it */
+        pthread_mutex_lock(&dxb_wlock);
+        i = hfind(nat);
+    }
     if (i) { pthread_mutex_unlock(&dxb_wlock); return dxb_wraps[i].guest; }
     if (freelist) { i = freelist; freelist = (uint32_t)(uintptr_t)dxb_wraps[i].nat; }
     else if (nwraps < MAXW) i = nwraps++;
