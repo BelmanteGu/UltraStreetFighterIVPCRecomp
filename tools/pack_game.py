@@ -7,7 +7,7 @@ other file that gzip makes 10% smaller or more as `name.usz` (the runtime inflat
 `name`: runtime/src/packfile.c). Resumable: files already in OUT are kept. Runs at low priority (nice 19, -j jobs).
 What it does not do: change any file the game reads (other than the movies' encoding), or leave OUT in git
 (private/).
-usage: .venv/bin/python -I tools/pack_game.py [--src DIR] [--out private/pack/USFIV] [-j 3]
+usage: .venv/bin/python -I tools/pack_game.py [--src DIR] [--out private/pack/USFIV] [-j 3] [--crf 31]
 """
 import argparse
 import gzip
@@ -21,13 +21,13 @@ SKIP = ("dlc/02_costume", "dlc/04_costume")
 RATIO = 0.90
 
 
-def movie(src, dst, low):
+def movie(src, dst, low, crf):
     tmp = dst + ".part"
     if src.lower().endswith(".wma"):
         args = ["-i", src, "-map", "0:a:0", "-c:a", "aac", "-b:a", "64k", "-ac", "2"]
     else:
         args = ["-i", src, "-map", "0:v:0", "-map", "0:a:0?", "-c:v", "libx264", "-preset", "medium",
-                "-crf", "30" if low else "28", "-pix_fmt", "yuv420p", "-threads", "2",
+                "-crf", str(crf + 2 if low else crf), "-pix_fmt", "yuv420p", "-threads", "2",
                 "-c:a", "aac", "-b:a", "80k", "-ac", "2"]
     r = subprocess.run(["nice", "-n", "19", "ffmpeg", "-v", "error", "-y"] + args + ["-movflags", "+faststart", "-f", "mp4", tmp])
     if r.returncode:
@@ -36,12 +36,12 @@ def movie(src, dst, low):
 
 
 def one(job):
-    src, rel, out = job
+    src, rel, out, crf = job
     low = rel.lower()
     if low.endswith((".wmv", ".wma")):
         dst = os.path.join(out, rel)
         if not os.path.exists(dst):
-            movie(src, dst, "_low" in low)
+            movie(src, dst, "_low" in low, crf)
         return rel, os.path.getsize(src), os.path.getsize(dst), "movie"
     dst, dz = os.path.join(out, rel), os.path.join(out, rel) + ".usz"
     if os.path.exists(dz):
@@ -67,6 +67,7 @@ def main():
         "~/.local/share/Steam/steamapps/common/Super Street Fighter IV - Arcade Edition"))
     ap.add_argument("--out", default="private/pack/USFIV")
     ap.add_argument("-j", type=int, default=3)
+    ap.add_argument("--crf", type=int, default=31, help="x264 quality of the movies (higher: smaller)")
     a = ap.parse_args()
     jobs = []
     for root, dirs, files in os.walk(a.src):
@@ -76,8 +77,10 @@ def main():
             continue
         os.makedirs(os.path.join(a.out, rel_root), exist_ok=True)
         for f in files:
+            if f.lower().endswith(".log"):                 # logs of earlier runs, not the game's
+                continue
             rel = os.path.normpath(os.path.join(rel_root, f))
-            jobs.append((os.path.join(root, f), rel, a.out))
+            jobs.append((os.path.join(root, f), rel, a.out, a.crf))
     jobs.sort(key=lambda j: not j[1].lower().endswith((".wmv", ".wma")))   # the long movie encodes first
     tot = {"movie": [0, 0], "usz": [0, 0], "copy": [0, 0]}
     done = 0
