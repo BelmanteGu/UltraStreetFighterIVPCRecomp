@@ -95,15 +95,23 @@ public class GameActivity extends SDLActivity implements TouchPad.SettingsListen
     private void applyLive() {
         if (pad == null) return;
         boolean controller = false;
-        for (int id : InputDevice.getDeviceIds()) {
-            InputDevice d = InputDevice.getDevice(id);
-            if (d != null && !d.isVirtual() && (d.getSources() & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD) controller = true;
-        }
+        for (int id : InputDevice.getDeviceIds())
+            if (isController(InputDevice.getDevice(id))) controller = true;
         boolean show = TouchLayout.visible(this) && !(controller && TouchLayout.autoHide(this)) && !pause.isOpen() && !options.isOpen() && !editor.isOpen();
         pad.setVisibility(show ? View.VISIBLE : View.GONE);
         pad.applyPreferences();
         String f = Settings.get(this, "fps");
         fps.setMode(f.equals("full") ? 2 : f.equals("simple") ? 1 : 0);
+    }
+
+    /** A real controller: a gamepad with sticks, or with the A and B buttons. Phones' own sensors can claim the gamepad
+     *  source too (the Redmi 10C's fingerprint reader "uinput-silead" does), and must not hide the touch pad. */
+    static boolean isController(InputDevice d) {
+        if (d == null || d.isVirtual() || (d.getSources() & InputDevice.SOURCE_GAMEPAD) != InputDevice.SOURCE_GAMEPAD) return false;
+        if (d.getName() != null && d.getName().startsWith("uinput")) return false;
+        if ((d.getSources() & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK) return true;
+        boolean[] k = d.hasKeys(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B);
+        return k[0] && k[1];
     }
 
     @Override public void onInputDeviceAdded(int id) { applyLive(); }
