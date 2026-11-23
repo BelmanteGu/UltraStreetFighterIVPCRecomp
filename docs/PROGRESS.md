@@ -3,6 +3,27 @@
 Dated entries, newest first. Each entry says what was done, what was verified (and where) and links its study and
 screenshots.
 
+## 2026-11-22: phones without DXT textures (Redmi 10C, Adreno 610); the phone package
+
+![The Redmi 10C in the main menu, the textures decoded on the CPU](media/m15-redmi-dxt-emu.jpg)
+
+On a Redmi 10C the game ran (movies, menus' text) but every picture was missing: its GPU (Adreno 610) has no BC
+formats in Vulkan, so DXVK refused each DXT texture (`D3D9: Cannot create texture ... DXT5`).
+`runtime/src/d3d9/dxvk_bcemu.c` (from the Rayman Origins port, the same bridge): when DXVK's `CheckDeviceFormat`
+says no DXT1 (or `USF_BC_EMU=1`), DXT textures and surfaces are made as A8B8G8R8 and each Unlock decodes the locked
+blocks with the old renderer's decoder (`vk/vk_bcdec.c`); DDS files and `D3DXLoadSurfaceFromMemory` likewise. The
+game still sees DXT. Checked on the PC with `USF_BC_EMU=1` (title and Arcade menu whole) and on the Redmi (menus
+with their pictures, ~12 fps at 900p: the GPU is the limit, a lower resolution scale helps). GPUs with BC (S23,
+A56, the PC) are unchanged.
+
+Also: the Redmi's fingerprint reader (`uinput-silead`) claims the gamepad source, which hid the touch pad ("hide
+with a controller"); a controller is now a gamepad with sticks or the A and B buttons. The game screen hides the
+system bars again when it gets the focus (MIUI showed them over the game).
+
+The phone package (`tools/pack_game.py`): 5.88 GB with the movies (H.264 + AAC) and without the costume packs;
+files that compress well are stored as `name.usz` and inflated in memory when opened (`runtime/src/packfile.c`).
+Installed and running on the Redmi 10C from `/sdcard/USFIV`.
+
 ## 2026-11-19: M15, Direct3D 9 through DXVK native (the renderer, on the PC and on Android)
 
 - **DXVK native replaces the runtime's own Direct3D 9 renderer**, as in the Sonic & All-Stars Racing Transformed PC

@@ -248,6 +248,17 @@ public class GameActivity extends SDLActivity implements TouchPad.SettingsListen
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (!hasFocus && pad != null) pad.releaseAll();
+        if (hasFocus) hideSystemBars();
+    }
+
+    /** The status and navigation bars stay hidden (MIUI shows them again over SDL's surface otherwise); a swipe
+     *  shows them for a moment. */
+    private void hideSystemBars() {
+        if (android.os.Build.VERSION.SDK_INT < 30) return;
+        android.view.WindowInsetsController c = getWindow().getInsetsController();
+        if (c == null) return;
+        c.hide(android.view.WindowInsets.Type.systemBars());
+        c.setSystemBarsBehavior(android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
     }
 
     @Override

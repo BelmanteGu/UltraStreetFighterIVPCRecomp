@@ -20,7 +20,10 @@
 enum { DXB_D3D9 = 1, DXB_DEVICE, DXB_TEXTURE, DXB_CUBE, DXB_VOLTEX, DXB_SURFACE, DXB_VOLUME, DXB_VB, DXB_IB, DXB_VS,
        DXB_PS, DXB_DECL, DXB_QUERY, DXB_STATEBLOCK, DXB_SWAPCHAIN, DXB_NTYPES };
 
-typedef struct Lock { uint32_t key, guest, size; void *host; struct Lock *next; } Lock;   /* one open lock */
+typedef struct Lock {                                     /* one open lock */
+    uint32_t key, guest, size; void *host; struct Lock *next;
+    uint32_t bc, gp, np, w, h;                             /* an emulated DXT level (dxvk_bcemu.c): how to decode it */
+} Lock;
 typedef struct { uint32_t guest, size, epoch; } TexShadow;   /* a texture level's guest copy */
 typedef struct {
     void *nat;                 /* DXVK's object */
@@ -47,6 +50,7 @@ typedef struct {
     int16_t pos_off, pos_kind; /* vertex declarations: the position's offset and kind (2..4 floats, -4 pretransformed) */
     uint32_t usage;            /* textures: level 0's usage, once asked (usage_known) */
     int usage_known;
+    uint32_t bcfmt;            /* a DXT texture / surface made as RGBA8 on a GPU without BC (dxvk_bcemu.c): its format */
 } Wrap;
 
 extern const char *const dxb_sig_d3d9[17], *const dxb_sig_device[119], *const dxb_sig_texture[22],
@@ -100,6 +104,12 @@ void dxb_aspect_track(int slot, CPU *c, uint32_t a);
 void dxb_aspect_dirty(void);
 int dxb_aspect_before_draw(void *dev, int slot, CPU *c, uint32_t a);
 void dxb_aspect_after_draw(void *dev);
+/* dxvk_bcemu.c: DXT textures on GPUs without BC formats */
+void dxe_probe(void *d3d9);
+int dxe_on(void);
+int dxe_block(uint32_t f);
+uint32_t dxe_create(int slot, uint64_t *x);
+void dxe_decode(uint32_t fmt, const uint8_t *src, uint32_t gp, uint32_t rows, uint8_t *dst, uint32_t np, uint32_t w, uint32_t h);
 /* dxvk_present.c */
 void dxb_after_present(void *dev, void *chain);
 void dxb_movie_draw(void *dev, void *chain);

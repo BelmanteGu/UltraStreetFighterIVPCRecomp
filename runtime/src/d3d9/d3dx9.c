@@ -190,7 +190,17 @@ uint32_t x_D3DXLoadSurfaceFromMemory(CPU *c, uint32_t a) {
         if ((int32_t)dxb_method(dw->nat, 13)(dw->nat, (uint64_t)(uintptr_t)&lr, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0) < 0)
             return 0x8876086Cu;
         uint32_t rows = d3d_format_block(desc[0]) ? (desc[7] + 3) / 4 : desc[7];
-        load_into(lr.bits, (uint32_t)lr.pitch, desc[0], desc[6], desc[7], (uint32_t)lr.pitch * rows, a);
+        if (dw->bcfmt && d3d_format_block(ARG(4))) {      /* DXT into an emulated DXT level (RGBA8): decoded */
+            uint32_t sf = ARG(4), sp = ARG(5), rect = ARG(7), drect = ARG(2);
+            uint32_t sx = rect ? R32(rect) : 0, sy = rect ? R32(rect + 4) : 0;
+            uint32_t w = rect ? R32(rect + 8) - sx : desc[6], h = rect ? R32(rect + 12) - sy : desc[7];
+            uint32_t dx = drect ? R32(drect) : 0, dy = drect ? R32(drect + 4) : 0;
+            if (dx + w > desc[6]) w = desc[6] > dx ? desc[6] - dx : 0;
+            if (dy + h > desc[7]) h = desc[7] > dy ? desc[7] - dy : 0;
+            dxe_decode(sf, HOST(ARG(3) + sy / 4 * sp + d3d_pitch(sf, sx)), sp, (h + 3) / 4,
+                       lr.bits + (size_t)dy * (uint32_t)lr.pitch + (size_t)dx * 4, (uint32_t)lr.pitch, w, h);
+        } else
+            load_into(lr.bits, (uint32_t)lr.pitch, desc[0], desc[6], desc[7], (uint32_t)lr.pitch * rows, a);
         dxb_method(dw->nat, 14)(dw->nat, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);                            /* UnlockRect */
         dxb_gpu_epoch++;
         return 0;
