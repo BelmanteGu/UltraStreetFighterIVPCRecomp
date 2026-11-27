@@ -136,6 +136,9 @@ static void shot_if_wanted(void *dev, void *chain) {
 void dxb_after_present(void *dev, void *chain) {
     g_dev.frames++;
     dxb_aspect_frame_end();
+#ifdef __ANDROID__
+    if (g_dev.frames == 120) { void gpu_driver_good(void); gpu_driver_good(); }   /* a player's driver draws (gpu_driver.c) */
+#endif
     static struct timespec t0, c0, last;
     static uint32_t f0, d0;
     static double worst;

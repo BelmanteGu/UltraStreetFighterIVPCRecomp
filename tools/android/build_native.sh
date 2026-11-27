@@ -24,12 +24,14 @@ if [ ! -f $SHADERC ]; then
      APP_STL=c++_static APP_ABI=arm64-v8a APP_PLATFORM=android-29 NDK_APP_OUT=out libshaderc_combined -j12 > build.log)
 fi
 
+ADT=private/android/adrenotools               # tools/android/build_adrenotools.sh (Turnip, BCeNabler: runtime/src/gpu_driver.c)
+[ -f $ADT/libadrenotools.a ] || sh tools/android/build_adrenotools.sh
 rm -rf $OBJ; mkdir -p $OBJ $OUT
 FF=private/android/ffmpeg/out                 # tools/android/build_ffmpeg.sh (movies); without it, movies end at once
 if [ -f $FF/lib/libavcodec.a ]; then FFC="-I$FF/include"; FFL="$FF/lib/libavformat.a $FF/lib/libavcodec.a $FF/lib/libswscale.a $FF/lib/libswresample.a $FF/lib/libavutil.a"
 else FFC="-DUSF_NO_FFMPEG"; FFL=""; fi
 CFLAGS="-O2 -g -fPIC -Wall -Wno-unused-parameter -ffp-contract=off -fwrapv -fno-strict-aliasing $FFC
-        -Iruntime/include -Iruntime/src -I$SDL3_SRC/include -I$NDK/sources/third_party/shaderc/libshaderc/include"
+        -Iruntime/include -Iruntime/src -Iprivate/deps/libadrenotools/include -I$SDL3_SRC/include -I$NDK/sources/third_party/shaderc/libshaderc/include"
 for f in runtime/src/*.c runtime/src/d3d9/*.c runtime/src/vk/*.c; do
   $CC $CFLAGS -c "$f" -o "$OBJ/$(basename "$f" .c).o" &
 done
@@ -54,6 +56,7 @@ usf_callsites_blob_end:
 EOF
 $CC -c $OBJ/callsites_blob.S -o $OBJ/callsites_blob.o
 $CXX -shared -o $OUT/libmain.so $OBJ/*.o private/obj/a64/lifted_[0-9]*.o $EXTRA $SHADERC $FFL \
+  $ADT/libadrenotools.a $ADT/lib/linkernsbypass/liblinkernsbypass.a \
   -L$SDL3_ANDROID -lSDL3 -lvulkan -landroid -llog -lz -lm -static-libstdc++ -Wl,--gc-sections -Wl,-z,max-page-size=16384 -Wl,--exclude-libs,ALL
 cp $SDL3_ANDROID/libSDL3.so $OUT/
 [ -n "${USF_KEEP_SYMBOLS:-}" ] || $TC/llvm-strip --strip-debug $OUT/libmain.so

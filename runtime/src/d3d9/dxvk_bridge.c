@@ -57,19 +57,74 @@ int dxb_enabled(void) {
     }
 #endif
     setenv("DXVK_WSI_DRIVER", "SDL3", 0);
+    /* barriers that wait for the fragment stage only (tools/android/dxvk_mobile_adreno_perf.patch, from the Rayman
+     * port): on a tiling GPU a barrier reaching the vertex stage holds the next pass's binning until the previous pass
+     * ends. DXVK turns it off by itself for good if a vertex shader ever samples an image. DXVK_FRAG_BARRIERS=0: off.
+     * (DXVK_LEAN_SAMPLING / DXVK_LEAN_FF stay off: this game's shaders may use depth-compare, alpha test and fog.) */
+    setenv("DXVK_FRAG_BARRIERS", "1", 0);
+#ifdef __ANDROID__
+    {   /* the pipeline state cache in our data folder: pipelines made once, not hitching again at the next start */
+        extern char g_data_dir[1024];
+        if (!getenv("DXVK_STATE_CACHE_PATH")) setenv("DXVK_STATE_CACHE_PATH", g_data_dir, 1);
+    }
+    /* the display hardware enlarges the picture (tools/android/dxvk_mobile_adreno_perf.patch): the window's buffers at
+     * the game's back buffer size (the Resolution scale, hle_user32.c usf_screen_mode), not the screen's, so DXVK's
+     * present is no second full-screen pass on the GPU. The touch pad is an Android view of its own, unaffected.
+     * Galaxy Tab S6 Lite (Rayman, 720 lines): 49.7 -> 56 fps. USF_NO_HWC=1: the swap chain at the screen's size. */
+    if (!getenv("DXVK_HWC_SIZE") && !getenv("USF_NO_HWC")) {
+        int usf_screen_mode(int i, uint32_t *w, uint32_t *h);
+        uint32_t gw = 0, gh = 0;
+        const SDL_DisplayMode *m = SDL_GetDesktopDisplayMode(SDL_GetPrimaryDisplay());
+        int sh = m ? (m->w > m->h ? m->h : m->w) : 0;
+        if (usf_screen_mode(0, &gw, &gh) && gh && (int)gh < sh) {
+            char g[32];
+            snprintf(g, sizeof g, "%ux%u", gw, gh);
+            setenv("DXVK_HWC_SIZE", g, 1);
+            fprintf(stderr, "usf: the display enlarges the picture: swap chain at %s\n", g);
+        }
+    }
+#endif
     /* the game asks for immediate presentation and runs as fast as it can (uneven 40-90 fps on a fast GPU). Vsync is
      * no cure on a 144 Hz panel (60 does not divide 144: frames alternate 14 and 21 ms), so DXVK's frame limiter
      * paces the frames to USF_FPS (default 60; 0 = uncapped), presenting without waiting for the vblank (on Wayland
      * the compositor still shows whole frames). USF_NOVSYNC: uncapped (tests); USF_VSYNC=1: FIFO vsync as well. */
-    static char cfg[160];
+    static char cfg[256];
     int fps = getenv("USF_FPS") ? atoi(getenv("USF_FPS")) : 60;
     if (getenv("USF_NOVSYNC")) fps = 0;
     /* cachedWriteOnlyBuffers: the dynamic buffers in cached system memory, not video memory mapped over PCIe. The
      * bridge copies the game's vertices into them at each draw (3 MB a frame in a race), and those writes ran at
      * about 1 GB/s into video memory (13% of the game thread); the GPU reading 3 MB a frame from RAM costs nothing. */
-    snprintf(cfg, sizeof cfg, "d3d9.cachedWriteOnlyBuffers = True; d3d9.presentInterval = %d; d3d9.maxFrameRate = %d",
-             getenv("USF_VSYNC") && !getenv("USF_NOVSYNC") ? 1 : 0, fps > 0 ? fps : 0);
+    /* evictManagedOnUnlock (Android): a managed texture's system-memory copy is dropped once it is on the GPU. A phone's
+     * GPU shares the RAM, so that copy doubled every texture (the Redmi 10C, 4 GB, swapped itself to 1 fps); the
+     * bridge keeps its own guest copy for the game's locks. */
+    snprintf(cfg, sizeof cfg, "d3d9.cachedWriteOnlyBuffers = True; d3d9.presentInterval = %d; d3d9.maxFrameRate = %d%s",
+             getenv("USF_VSYNC") && !getenv("USF_NOVSYNC") ? 1 : 0, fps > 0 ? fps : 0,
+#ifdef __ANDROID__
+             "; d3d9.evictManagedOnUnlock = True"
+#else
+             ""
+#endif
+             );
     setenv("DXVK_CONFIG", cfg, 0);
+#ifdef __ANDROID__
+    /* dxvk-native 1.9.2b (Android) reads no DXVK_CONFIG, only a file (DXVK_CONFIG_FILE or ./dxvk.conf): without it
+     * the game's own vsync request won (FIFO: any frame over 16.7 ms waited for the next vblank, 30 fps on a Redmi
+     * 10C) and none of the options above applied. The same options as a file in the data folder; tearFree: MAILBOX,
+     * never IMMEDIATE (no tearing). (Found in the Rayman Origins PC port.) */
+    if (!getenv("DXVK_CONFIG_FILE")) {
+        extern char g_data_dir[1024];
+        static char conf[1100];
+        snprintf(conf, sizeof conf, "%s/dxvk.conf", g_data_dir);
+        FILE *f = fopen(conf, "w");
+        if (f) {
+            for (const char *p = cfg; *p; p++) fputc(*p == ';' ? '\n' : *p, f);
+            fprintf(f, "\nd3d9.tearFree = True\n");
+            fclose(f);
+            setenv("DXVK_CONFIG_FILE", conf, 1);
+        }
+    }
+    { void gpu_driver_prepare(void); gpu_driver_prepare(); }   /* the player's driver / BCeNabler (gpu_driver.c) */
+#endif
     void *h = dlopen(path, RTLD_NOW | RTLD_LOCAL);
     if (!h) { fprintf(stderr, "usf: DXVK not loaded (%s): own renderer\n", dlerror()); return 0; }
     nat_create9 = (void *(*)(uint32_t))dlsym(h, "Direct3DCreate9");
@@ -518,5 +573,8 @@ uint32_t dxb_create9(uint32_t sdk);
 uint32_t dxb_create9(uint32_t sdk) {
     void *d = nat_create9 ? nat_create9(sdk) : NULL;
     if (d) dxe_probe(d);                                 /* DXT on this GPU? (dxvk_bcemu.c) */
+#ifdef __ANDROID__
+    { void gpu_boost_start(void); if (d) gpu_boost_start(); }   /* the Adreno's slow state (gpu_boost.c) */
+#endif
     return d ? dxb_wrap(d, DXB_D3D9) : 0;
 }
