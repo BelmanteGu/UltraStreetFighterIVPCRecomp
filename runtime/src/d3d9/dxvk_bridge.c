@@ -63,6 +63,11 @@ int dxb_enabled(void) {
      * (DXVK_LEAN_SAMPLING / DXVK_LEAN_FF stay off: this game's shaders may use depth-compare, alpha test and fog.) */
     setenv("DXVK_FRAG_BARRIERS", "1", 0);
 #ifdef __ANDROID__
+    /* GPU memory given back (tools/android/dxvk_mobile_memory.patch): DXVK 1.9 kept every 128 MB chunk it ever made,
+     * per memory type, so a fight's loading peak stayed allocated (~660 MB over what was in use on a 4 GB Galaxy Tab
+     * S6 Lite: the system killed the game). Smaller chunks, freed when empty. */
+    setenv("DXVK_FREE_CHUNKS", "1", 0);
+    setenv("DXVK_CHUNK_MB", "32", 0);
     {   /* the pipeline state cache in our data folder: pipelines made once, not hitching again at the next start */
         extern char g_data_dir[1024];
         if (!getenv("DXVK_STATE_CACHE_PATH")) setenv("DXVK_STATE_CACHE_PATH", g_data_dir, 1);
