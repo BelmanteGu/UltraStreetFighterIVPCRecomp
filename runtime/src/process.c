@@ -18,6 +18,7 @@
 #include <unistd.h>
 
 #include "hle.h"
+#include "ach.h"
 
 uint8_t *usf_mem;
 char g_game_dir[1024];
@@ -204,6 +205,7 @@ uint32_t k32_GetCurrentProcess(CPU *c, uint32_t a) { (void)c; (void)a; return 0x
 uint32_t k32_ExitProcess(CPU *c, uint32_t a) {
     (void)c;
     fprintf(stderr, "usf: ExitProcess(%u)\n", ARG(0));
+    ach_export_exit();                                       /* jogo.lock: the game is no longer running */
     fflush(NULL);
     _exit((int)ARG(0));
 }
@@ -211,6 +213,7 @@ uint32_t k32_ExitProcess(CPU *c, uint32_t a) {
 uint32_t k32_TerminateProcess(CPU *c, uint32_t a) {
     (void)c;
     fprintf(stderr, "usf: TerminateProcess(%08x, %u)\n", ARG(0), ARG(1));
+    ach_export_exit();
     fflush(NULL);
     _exit((int)ARG(1));
 }

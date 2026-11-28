@@ -3,6 +3,49 @@
 Dated entries, newest first. Each entry says what was done, what was verified (and where) and links its study and
 screenshots.
 
+## 2026-11-28: achievements that work, a toast, and the export for Stationz
+
+![The toast, drawn with the built-in font (the run had no Steam schema: the name is the id made readable)](media/m17-achievement-toast.png)
+
+Built from the study [achievements-saves-android-export.md](studies/achievements-saves-android-export.md) (steps 1-3,
+5, part of 4 and 6):
+
+- **`ISteamUserStats011`** (`runtime/src/steam_stats.c`, a named slot table): `RequestCurrentStats` posts 1101 with
+  the `CSteamID` at +16 (was +12), `GetAchievement` / `GetAchievementAndUnlockTime` answer from the store,
+  `SetAchievement` / `ClearAchievement`, `StoreStats` writes `<data>/achievements/state.json` atomically and posts
+  1102 + one 1103 per new unlock, `GetAchievementDisplayAttribute` (slot 12, was missing: NULL 134 times per boot)
+  gives the name / description / hidden flag, never NULL. The callback pump now calls `CCallbackBase::Run(void *)`
+  at vtable slot 1, frees each callback's data, and the callback queue is shared (`runtime/src/steam.h`) for the
+  later online work. Remote Storage writes are atomic (`.tmp` + rename).
+- **Names, descriptions, icons** from the user's own Steam schema, read in place (`runtime/src/steam_schema.c`, a
+  bounds-checked binary KeyValues reader; language from `USF_ACH_LANG` or the system locale); without one, the ids
+  the game itself asks for, made readable. `tools/achievements_pack.py` copies the schema and fetches the 134 icons
+  from Steam's CDN into `<data>/achievements/` (and a zip for the phone); nothing of it in git.
+- **Toast** (`runtime/src/d3d9/ach_toast.c`): top centre, ~4 s, slides in and out; icon + "Conquista desbloqueada"
+  / "Achievement unlocked" + the name, drawn on the CPU once per toast and copied 1:1 by StretchRect before Present
+  (no render state touched; one atomic read per frame when idle). Text in the game's fonts when the user generated
+  them into `<data>/fonts/` (`runtime/src/d3d9/font.c`: a TrueType rasterizer with exact area coverage), else a
+  built-in 5x7 font (`font_builtin.c`).
+- **Export** (`runtime/src/ach_export.c`, a low-priority worker): `conquistas.json` (Stationz's keys exactly; `imagem`
+  = the local `icones/<id>.jpg` / `_bloqueada.jpg` copy, else the CDN URL, else null), the save-set mirror `saves/` +
+  `saves.json`, `jogo.lock`; in `$XDG_DOCUMENTS_DIR/Stationz/ultra-street-fighter-iv` (Android: `Documents/Stationz/
+  ...`; `USF_EXPORT_DIR`), every file written as `.tmp` + rename.
+
+Verified on Linux (headless, muted, runs under 55 s, separate `USF_DATA` / `USF_EXPORT_DIR` in a scratch folder):
+
+| Run | Result |
+|---|---|
+| boot | `[debug] Received stats and achievements from Steam` (through slot 1); "the game read 67 (0 unlocked), 134 display attributes (0 unknown)"; no `NOT IMPLEMENTED ISteamUserStats011`; `conquistas.json` 67 entries |
+| `USF_ACH_TEST=ACH_ID_TRIAL_CLEAR_0`, pt-BR, pack + fonts | the game's own unlock (0x409600, index 21) -> `SetAchievement` -> `StoreStats` -> `[debug] StoreStats - success`, `[debug] Achievement 'ACH_ID_TRIAL_CLEAR_0' unlocked!`; toast with icon in the game's font; `desbloqueada_em` set, `imagem` the local copy, pt-BR texts |
+| reboot | "67 known, 1 unlocked", the game read 1 unlocked; `state.json` unchanged |
+| two at once, English, no pack / fonts | both toasts one after the other (built-in font), `imagem` = CDN URLs |
+| no schema (`USF_ACH_SCHEMA` = a missing file) | 67 ids from the game's own calls, titles "Hit Ex", `imagem` null |
+| saves | `saves.json` 634 entries (628 Remote Storage files, config.ini, 4 `.ctrlsav`, `state.json`), mirror identical, roles `progresso` / `checksum` / `indice-replays` / `replay` / `configuracao` / `controles` / `conquistas` |
+
+The Android library still builds (`tools/android/build_native.sh`); not run on a device yet. Left: the Android
+launcher's import of the pack and passing `USF_EXPORT_DIR` / the all-files permission (study steps 7-9), restores
+from `restaurar/`, SHA-256 in `saves.json`, `LEIA-ME.txt`.
+
 ## 2026-11-27: Android performance on a weak tablet (Galaxy Tab S6 Lite, Adreno 618, 4 GB)
 
 ![The title screen's demo fight on the Galaxy Tab S6 Lite at 540 lines, textures as ETC2](media/m16-tab-s6-lite-540.jpg)

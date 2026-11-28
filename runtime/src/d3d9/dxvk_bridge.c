@@ -514,6 +514,7 @@ __attribute__((noinline)) static uint32_t special(CPU *c, uint32_t a, Wrap *w, i
         }
         case 17: {                                        /* Present(src, dst, window, dirty) */
             dxb_movie_draw(n, NULL);                      /* a DirectShow movie over the back buffer (dxvk_present.c) */
+            dxb_toast_draw(n, NULL);                      /* an achievement unlocked (ach_toast.c) */
             uint32_t r = (uint32_t)CALL(n, 17, ARG(1) ? (uint64_t)(uintptr_t)HOST(ARG(1)) : 0,
                                         ARG(2) ? (uint64_t)(uintptr_t)HOST(ARG(2)) : 0, ARG(3) ? (uint64_t)(uintptr_t)g_window : 0,
                                         ARG(4) ? (uint64_t)(uintptr_t)HOST(ARG(4)) : 0, 0, 0, 0, 0, 0, 0, 0);
@@ -592,6 +593,7 @@ __attribute__((noinline)) static uint32_t special(CPU *c, uint32_t a, Wrap *w, i
     case DXB_SWAPCHAIN:
         if (slot == 3) {
             dxb_movie_draw(dxb_nat(dxb_dev_guest), n);
+            dxb_toast_draw(dxb_nat(dxb_dev_guest), n);
             uint32_t r = (uint32_t)CALL(n, 3, ARG(1) ? (uint64_t)(uintptr_t)HOST(ARG(1)) : 0,
                                         ARG(2) ? (uint64_t)(uintptr_t)HOST(ARG(2)) : 0, ARG(3) ? (uint64_t)(uintptr_t)g_window : 0,
                                         ARG(4) ? (uint64_t)(uintptr_t)HOST(ARG(4)) : 0, ARG(5), 0, 0, 0, 0, 0, 0);

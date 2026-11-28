@@ -138,4 +138,26 @@ through SDL3.
 | `USF_TEXLOG=1` | log texture creation and the DDS files the game loads |
 | `USF_TEXDUMP=dir` | write every DDS the game loads to `dir` (keep it under `private/`) |
 | `USF_TEXDBG=WxH` | with `USF_DRAWLOG` and `USF_SHOT_DIR`: texture 0 of that size as the game's memory and the GPU hold it |
+| `USF_EXPORT_DIR=dir` | the folder other apps (Stationz) read: `conquistas.json`, `saves.json`, `saves/`, `icones/`, `jogo.lock` (default `$XDG_DOCUMENTS_DIR/Stationz/ultra-street-fighter-iv`, Android `/storage/emulated/0/Documents/Stationz/ultra-street-fighter-iv`, else `<data>/export`) |
+| `USF_EXPORT=0` | no export folder at all |
+| `USF_ACH_LANG=pt-BR` | language of the achievements' names (a locale or a Steam name such as `brazilian`; default: the system locale) |
+| `USF_ACH_SCHEMA=file` | read the achievements' names only from this Steam schema file (a missing file = the ids as names) |
+| `USF_ACH_TEST=ACH_ID_X,ACH_ID_Y` | unlock these through the game's own unlock, `USF_ACH_TEST_MS` (default 4000) ms after the stats arrived (tests) |
+| `USF_ACH_RESET=1` | start with no achievement unlocked (tests) |
+
+### Achievements and the export for other apps
+
+The game's achievements are kept in `<data>/achievements/state.json` and shown as a toast at the top of the screen
+when one unlocks. Names, descriptions and icons come from the user's own Steam: the schema
+`~/.local/share/Steam/appcache/stats/UserGameStatsSchema_45760.bin` is read in place; for the icons (and for
+Android, which has no Steam), make the achievement pack once:
+
+```sh
+.venv/bin/python -I tools/achievements_pack.py                       # -> ~/.local/share/usfiv-pc/achievements/
+.venv/bin/python -I tools/achievements_pack.py --zip ~/usfiv-achievements-pack.zip   # also one zip for the phone
+```
+
+The toast uses the game's own fonts when they are in `<data>/fonts/` (`tools/font_extract.py --out
+~/.local/share/usfiv-pc/fonts`), else a built-in one. Nothing of this goes into git. The export's format:
+[studies/achievements-saves-android-export.md](studies/achievements-saves-android-export.md), sections 3 and 4.
 

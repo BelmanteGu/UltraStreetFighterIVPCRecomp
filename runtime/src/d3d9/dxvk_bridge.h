@@ -115,5 +115,6 @@ void dxe_decode(uint32_t fmt, const uint8_t *src, uint32_t gp, uint32_t rows, ui
 /* dxvk_present.c */
 void dxb_after_present(void *dev, void *chain);
 void dxb_movie_draw(void *dev, void *chain);
+void dxb_toast_draw(void *dev, void *chain);      /* ach_toast.c: the achievement toast, before Present */
 
 #endif
