@@ -89,7 +89,7 @@ html, body { margin: 0; height: 100%; background: #000; overflow: hidden; user-s
 .list { position: absolute; left: 154px; }
 .list .it { position: relative; height: 55.45px; line-height: 55.45px; font-size: 38.5px; letter-spacing: .2px; cursor: pointer; }
 .list .it span { position: relative; z-index: 1; }
-.list .it::before { content: ""; position: absolute; left: -344px; top: -10px; width: 973px; height: 75px; opacity: 0;
+.list .it::before { content: ""; position: absolute; left: -344px; top: -52px; width: 973px; height: 160px; opacity: 0;
                     background: url(../../private/ui_extract/04_ae2__main_menu__item/item_1.png) no-repeat 0 0 / 100% 100%;
                     transform-origin: 0 50%; transform: scaleX(.3); transition: opacity .12s, transform .16s ease-out; }
 .list .it.sel::before { opacity: .78; transform: scaleX(1); }
@@ -125,7 +125,7 @@ html, body { margin: 0; height: 100%; background: #000; overflow: hidden; user-s
 #p-rows { position: absolute; left: 154px; top: 146px; }
 #p-rows { --c: 330px; }   /* the < column; the game's is 330 px right of the labels, pushed right for longer ones */
 #p-rows .it { height: 48px; line-height: 48px; font-size: 33px; }
-#p-rows .it::before { left: -300px; top: -13px; height: 72px; }
+#p-rows .it::before { left: -300px; top: -48px; height: 150px; }
 #p-rows .val { position: absolute; left: calc(var(--c) + 32px); width: 308px; text-align: center; }
 #p-rows .ar { position: absolute; top: 15px; width: 32px; height: 20px; background: url(../../private/ui_extract/option__option/option_1.png) no-repeat; background-size: 64px 20px; }
 #p-rows .ar.lft { left: var(--c); background-position: 0 0; }
