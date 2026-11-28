@@ -3,6 +3,40 @@
 Dated entries, newest first. Each entry says what was done, what was verified (and where) and links its study and
 screenshots.
 
+## 2026-11-28: the Android launcher in the game's look (the web page in a WebView, the game's art made on the phone)
+
+![The Statistics page at 21:9, drawn with the pictures and fonts the Java code made](media/m19-android-launcher-21x9.jpg)
+
+- **Home screen** (`LauncherActivity`): `docs/mockups/launcher-game.html` (with its CSS and JS, shipped in the APK as
+  code only) full screen in a WebView, landscape, immersive, 16:9 and 21:9 (the page's Hor+ stage). The activity
+  answers every request of `https://appassets.androidplatform.net/...`: the page from the assets, with
+  `launcher-android.js` added after its scripts; `../../private/ui_extract/...` and `../../private/fonts/...` from
+  `files/launcher_art`; anything else 404 (no network). The same HTML works in the browser and in the app.
+- **The game's art, made on the phone** (`LauncherArt`, `EmzPictures`, `PngWriter`, `SwfFonts`, `TtfWriter`,
+  `GameFile`: pure Java): the list is read from the page's own code (34 files: 31 pictures from 9 `.emz`, 3 fonts);
+  `.emz` = `#EMZ` + raw deflate (`Inflater(nowrap)`) → EMB → the n-th DDS (DXT1 / DXT3 / DXT5 decoded as Pillow does,
+  or bit masks) → RGBA PNG (our own writer: exact alpha); `resource/ui/fonts/BRA/fonts.gfx` (CFX zlib) → DefineFont3
+  → TrueType (glyf / loca, cmap 4, head, hhea, hmtx, maxp, name, OS/2, post), as `tools/font_extract.py` makes them.
+  Files are found in any case and as `name.usz` (gzip). Made after the folder is picked (or at start when missing),
+  ~3 s on the PC; `stamp.txt` (folder + list) skips it next time and redoes it for another folder or a new APK.
+- **Bridge** (`LauncherBridge`, `USF` in JS): every setting through `Settings.java` / `Graphics.java` /
+  `TouchLayout` (the page's keys and values), the game folder (system folder picker, "access to all files", the
+  XAPK's OBB), JOGAR → `GameActivity` as before, SAIR, button positions → `EditorView` over the page, reset,
+  saves backup / restore, diagnostics, achievements (`<data>/achievements/state.json` + the exported
+  `conquistas.json`: count, latest, export), Statistics as `StatsView` (play time, sessions, average, 1% low).
+  The D-pad, A / B / X, LB / RB, Start, Enter, Back and the left stick / hat go from the activity to the page's
+  `input()` (the page's own Gamepad API poll is turned off in the app, so each press counts once).
+- **Fallback:** the earlier native launcher is `NativeLauncherActivity`, opened when the phone has no WebView. The
+  APK no longer carries `Imgs/Fundo.png` / `Logo.png` (only with `USF_NATIVE_ART=1`).
+
+Verified on the PC (2026-11-28): `tools/android/art_test.sh` against the Steam copy: the 31 PNGs pixel-identical to
+`tools/ui_extract.py`'s, the 3 fonts with every glyph (488 each) identical in points, contours, advances and codes to
+`tools/font_extract.py`'s; the same from a copy with `.usz` files and changed letter case. The page with
+`launcher-android.js`, a mock `USF` and the Java-made art in headless Chromium: the three fonts load (Chromium's font
+sanitizer, the WebView's, accepts them), settings change through the bridge (Shadows → custom mode), Statistics /
+Achievements show the bridge's values, JOGAR and Back on the title call play / quit, no JS error. The APK builds
+(`unzip -l`: the web code in `assets/web`, no game picture or font). Not yet run on a phone.
+
 ## 2026-11-28: online play between two instances of the port (Ranked Match, over our own UDP network)
 
 ![Both instances: the Ranked Match lobby, the VS screen, the fight](media/m18-online-two-instances.jpg)

@@ -49,8 +49,29 @@ sh tools/android/build_apk.sh      # private/android/usfiv-pc.apk (aapt2, javac,
 adb install -r private/android/usfiv-pc.apk
 ```
 
-The launcher art and icon are taken from `Imgs/` (`Fundo.png`, `Logo.png`, `Ícone.ico`) when present; that folder is
-not in git. **An APK built this way contains code recompiled from your game: never share it.**
+The home screen is the launcher in the game's look (below, "The launcher mock-up in the game's look") in a WebView:
+`build_apk.sh` copies `docs/mockups/launcher-game.{html,css,js}` and `launcher-game-ui.js` into the APK's
+`assets/web/docs/mockups/` with `android/assets/web/docs/mockups/launcher-android.js` (code only). **No picture or font
+of the game is in the APK:** after the player picks the game folder (title screen, ESCOLHER PASTA: the system's
+folder picker; the folder is read where it is, with "access to all files"), the app makes the ones the page names
+into its private `files/launcher_art/` (`ui_extract/<folder>/<name>.png`, `fonts/<name>.ttf`, the same names as the
+Python tools'), once, again when the folder changes (`LauncherArt.java`: `.emz` → EMB → DXT1/3/5 → PNG;
+`fonts.gfx` → DefineFont3 → TrueType; `name.usz` copies read too). The page asks for
+`https://appassets.androidplatform.net/docs/mockups/launcher-game.html` and `LauncherActivity` answers every request
+(the page's `../../private/...` → `files/launcher_art`). Without a WebView the earlier native home screen
+(`NativeLauncherActivity`) opens; its pictures come from `Imgs/` (`Fundo.png`, `Logo.png`, `bg.mp4`) only with
+`USF_NATIVE_ART=1 sh tools/android/build_apk.sh`. The icon is taken from `Imgs/Ícone.ico` when present; that folder
+is not in git. **An APK built this way contains code recompiled from your game: never share it.**
+
+The art code also runs on the PC, against your Steam copy, and is compared with the Python tools' output (every
+pixel, every glyph's points, advance and code):
+
+```sh
+.venv/bin/python -I tools/ui_extract.py --ui dlc/04_ae2/ui main_menu edition_mark advertise/title   # the references
+.venv/bin/python -I tools/ui_extract.py --ui resource/ui option now_loading
+.venv/bin/python -I tools/font_extract.py
+sh tools/android/art_test.sh            # private/android/art_test/art: what the phone makes
+```
 
 ## Tools
 
@@ -77,6 +98,7 @@ All read the game in place and write nothing into it. `private/` (gitignored) ho
 | [tools/check_repo.py](tools/check_repo.py) | Checks the rules: files of at most 700 lines, no game content tracked |
 | [tools/ui_extract.py](tools/ui_extract.py) | The game's UI pictures (`.emz`) as PNGs in `private/ui_extract/`, for the launcher mock-ups |
 | [tools/font_extract.py](tools/font_extract.py) | The game's fonts as `.ttf` in `private/fonts/` |
+| [tools/android/art_test.sh](tools/android/art_test.sh) | The Android launcher's art code (Java) on the PC, compared with the two tools above |
 
 
 ## Building and running (PC, Linux)

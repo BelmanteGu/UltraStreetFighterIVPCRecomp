@@ -117,6 +117,13 @@ final class Texts {
         t("layoutReset", "Buttons back where they start", "Botões de volta à posição inicial");
         t("layoutSaved", "Button positions saved", "Posições dos botões salvas");
         t("autostartFailed", "The last start went wrong, so the home screen is back.", "A última abertura falhou, então a tela inicial voltou.");
+        /* the web launcher (LauncherActivity, LauncherBridge): its own texts are in launcher-game.js */
+        t("artMaking", "PREPARING THE GAME'S PICTURES… %1$d / %2$d", "PREPARANDO AS IMAGENS DO JOGO… %1$d / %2$d");
+        t("artFailed", "THE GAME'S PICTURES COULD NOT BE MADE: %s", "NÃO FOI POSSÍVEL PREPARAR AS IMAGENS DO JOGO: %s");
+        t("allowShort", "Allow \"access to all files\", then come back", "Permita \"acesso a todos os arquivos\" e volte");
+        t("notGameShort", "No SSFIV.exe in that folder", "Essa pasta não tem o SSFIV.exe");
+        t("achNone", "No achievements file yet: play once", "Ainda sem arquivo de conquistas: jogue uma vez");
+        t("achSaved", "Achievements saved", "Conquistas salvas");
     }
 
     static final String PREFS = "usfiv_app", KEY_LANG = "lang";
