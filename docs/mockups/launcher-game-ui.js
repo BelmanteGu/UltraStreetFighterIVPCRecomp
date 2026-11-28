@@ -305,7 +305,13 @@ function fit() { const g = $("stage"), r = document.documentElement.style;
   if (w < 1920) { s = innerWidth / 1920; w = 1920; }
   g.style.width = w + "px"; g.style.transform = `scale(${s})`;
   g.style.left = (innerWidth - w * s) / 2 + "px"; g.style.top = (innerHeight - 1080 * s) / 2 + "px";
-  r.setProperty("--ex", (w - 1920) + "px"); r.setProperty("--k", w / 1920); }
+  r.setProperty("--ex", (w - 1920) + "px"); r.setProperty("--k", w / 1920);
+  const k = w / 1920;                       /* backgrounds: stretched sideways from the stage's left edge */
+  for (const id of BG) { const e = $(id); if (!e) continue;
+    const ox = e.offsetLeft + parseFloat(getComputedStyle(e).transformOrigin);
+    e.style.scale = k === 1 ? "" : `${k} 1`; e.style.translate = k === 1 ? "" : `${ox * (k - 1)}px 0`; } }
+const BG = ["t-wall", "t-sm1", "t-sm2", "t-sm3", "m-city", "m-glow", "m-glow2", "m-rays", "m-burst", "m-st1", "m-st2", "m-bush",
+            "m-wire1", "m-wire2", "m-wire3", "o-wall", "o-bush"];
 addEventListener("resize", fit); fit();
 const probe = new Image();
 probe.onerror = () => document.body.classList.add("bare");
