@@ -298,8 +298,14 @@ $("p-tabs").addEventListener("click", e => { const s = e.target.closest("[data-p
 $("s-title").addEventListener("click", e => { if (!e.target.closest("#t-import") && gameOk()) input("start"); });
 
 /* ---------------- start ---------------- */
-function fit() { const s = Math.min(innerWidth / 1920, innerHeight / 1080), g = $("stage");
-  g.style.transform = `scale(${s})`; g.style.left = (innerWidth - 1920 * s) / 2 + "px"; g.style.top = (innerHeight - 1080 * s) / 2 + "px"; }
+/* the stage: 1080 high; wider than 16:9 it is as wide as the window (Hor+, the CSS's --ex / --k), narrower it is
+   1920 wide and centred with bars */
+function fit() { const g = $("stage"), r = document.documentElement.style;
+  let s = innerHeight / 1080, w = innerWidth / s;
+  if (w < 1920) { s = innerWidth / 1920; w = 1920; }
+  g.style.width = w + "px"; g.style.transform = `scale(${s})`;
+  g.style.left = (innerWidth - w * s) / 2 + "px"; g.style.top = (innerHeight - 1080 * s) / 2 + "px";
+  r.setProperty("--ex", (w - 1920) + "px"); r.setProperty("--k", w / 1920); }
 addEventListener("resize", fit); fit();
 const probe = new Image();
 probe.onerror = () => document.body.classList.add("bare");

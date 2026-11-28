@@ -1,5 +1,5 @@
-/* launcher-game.html: the launcher in the game's own look (title screen, main menu, options). A 1920x1080 stage
-   scaled to the window; every position below is in the game's 1080p pixels, measured on real frames of the game. */
+/* launcher-game.html: the launcher in the game's own look (title screen, main menu, options). A 1080-high stage
+   scaled to the window (1920 wide at 16:9, wider on wider screens: see "wide screens"); every position below is in the game's 1080p pixels, measured on real frames of the game. */
 @font-face { font-family: "RodinB"; src: url(../../private/fonts/FOT-RodinNTLG_Pro_B.ttf); }
 @font-face { font-family: "RodinM"; src: url(../../private/fonts/FOT-RodinNTLG_Pro_M.ttf); }
 @font-face { font-family: "SeuratDB"; src: url(../../private/fonts/FOT-Seurat_Pro_DB.ttf); }
@@ -14,6 +14,16 @@ html, body { margin: 0; height: 100%; background: #000; overflow: hidden; user-s
 /* the game's text: white, a thin dark rim and a soft drop shadow */
 .txt { text-shadow: 0 0 2px #000, 0 0 2px #000, 3px 3px 3px rgba(0,0,0,.85); white-space: nowrap; }
 #fade { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 50; }
+
+/* wide screens (21:9 phones, ultrawide monitors), as the game does it (Hor+): the height stays 1080, the stage grows
+   by --ex; what sits on the right moves with the right edge, what is centred moves half as far, the backgrounds grow
+   evenly (--k = width / 1920, never stretched) around their centre. 16:9 and narrower: --ex 0, --k 1 (fit()). */
+:root { --ex: 0px; --k: 1; }
+#m-ryu, #m-title, #m-tstroke, #m-st2, #m-glow2, #m-wire1, #m-blast, .badge, #o-title, #o-tstroke, #p-bar { translate: var(--ex) 0; }
+.hints, #t-logo, #t-logoshadow, #t-press, #t-import, #m-wire2, #m-glow { translate: calc(var(--ex) / 2) 0; }
+.smudge, #m-city, #m-bush, #m-rays, #m-burst, #m-st1, #m-wire3, #o-bush { translate: calc(var(--ex) / 2) 0; scale: var(--k); }
+#t-wall { scale: var(--k); }                       /* (scaled from its top left corner) */
+#o-wall { scale: var(--k); transform-origin: 0 0; } /* the texture's picture is its left ~1918 px: kept on screen from x 0 */
 
 /* ---------- title screen (advertise/title: grunge wall, the ULTRA logo, "press start") ---------- */
 #s-title { background: #2b2a24; }
@@ -63,7 +73,7 @@ html, body { margin: 0; height: 100%; background: #000; overflow: hidden; user-s
 #m-bush { left: -100px; top: 660px; width: 2100px; height: 1050px; opacity: .45; transform: scaleX(-1);
           -webkit-mask-image: linear-gradient(90deg, rgba(0,0,0,.4), #000 45%); mask-image: linear-gradient(90deg, rgba(0,0,0,.4), #000 45%); }
 #m-shade { inset: 0; background: linear-gradient(180deg, rgba(0,0,0,0) 60%, rgba(20,4,0,.4) 100%),
-                              linear-gradient(90deg, rgba(25,8,4,.85) 0, rgba(25,8,4,.5) 10%, rgba(25,8,4,0) 20%); }
+                              linear-gradient(90deg, rgba(25,8,4,.85) 0, rgba(25,8,4,.5) 192px, rgba(25,8,4,0) 384px); }
 #m-glow2 { left: 1380px; top: 0; width: 1000px; height: 1000px; mix-blend-mode: screen; opacity: .8;
            -webkit-mask-image: radial-gradient(circle, #000 35%, transparent 70%); mask-image: radial-gradient(circle, #000 35%, transparent 70%); }
 #m-rays { left: 80px; top: -200px; width: 1500px; height: 750px; mix-blend-mode: screen; opacity: .35; filter: sepia(1) saturate(2.5) hue-rotate(-10deg); }
@@ -73,7 +83,7 @@ html, body { margin: 0; height: 100%; background: #000; overflow: hidden; user-s
 #m-burst { left: -60px; top: 330px; width: 1300px; height: 650px; mix-blend-mode: screen; opacity: .55; }
 #m-ryu { left: 386px; top: -180px; width: 1535px; height: 1535px; clip-path: inset(0 88px 0 0); }
 #m-blast { left: 260px; top: 300px; width: 1000px; height: 500px; mix-blend-mode: screen; opacity: 0; }
-#m-paper { inset: 0; width: 1920px; height: 1080px; mix-blend-mode: multiply; opacity: .25; }
+#m-paper { inset: 0; width: 100%; height: 1080px; mix-blend-mode: multiply; opacity: .25; }
 #m-tstroke { left: 860px; top: 95px; width: 1380px; height: 345px; transform: rotate(4deg); transform-origin: 0 0; }
 #m-title { left: 1036px; top: 44px; width: 770px; height: 220px; background-size: 200% 700%; }
 #m-wire1 { left: 700px; top: -23px; width: 2048px; height: 256px; }
