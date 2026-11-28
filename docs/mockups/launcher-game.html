@@ -1,0 +1,101 @@
+<!doctype html>
+<!-- The launcher in the game's own look: the title screen (import the game's files, then press start), the main menu
+     and the options screen, with the Android launcher's settings (android/java/.../Settings.java, Graphics.java).
+     Every picture and font is the game's, taken from the user's own Steam copy into private/ (never in git):
+       .venv/bin/python -I tools/ui_extract.py --ui dlc/04_ae2/ui main_menu edition_mark advertise/title
+       .venv/bin/python -I tools/ui_extract.py --ui resource/ui option now_loading
+       .venv/bin/python -I tools/font_extract.py
+     Open this file from the repository (file://.../docs/mockups/launcher-game.html). Without the pictures it still works,
+     on a plain background. Keys: arrows / WASD move, Enter / Space confirm, Esc / Backspace back, Q / E change page;
+     a gamepad (A, B, X, d-pad, LB / RB, Start) and the mouse / touch work too. ?lang=en for English. -->
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>USF4 Launcher</title>
+<link rel="stylesheet" href="launcher-game.css">
+</head>
+<body>
+<div id="stage">
+  <!-- title screen -->
+  <div class="screen" id="s-title">
+    <img class="l" id="t-wall" src="../../private/ui_extract/04_ae2__advertise__title__title/title_1.png" alt="">
+    <img class="l smudge" id="t-sm1" src="../../private/ui_extract/04_ae2__advertise__title__title/title_2.png" alt="">
+    <img class="l smudge" id="t-sm2" src="../../private/ui_extract/04_ae2__advertise__title__title/title_3.png" alt="">
+    <img class="l smudge" id="t-sm3" src="../../private/ui_extract/04_ae2__advertise__title__title/title_4.png" alt="">
+    <div class="l" id="t-vig"></div>
+    <img class="l" id="t-logoshadow" src="../../private/ui_extract/04_ae2__advertise__title__title/title_25.png" alt="">
+    <img class="l" id="t-logo" src="../../private/ui_extract/04_ae2__advertise__title__title/title_26.png" alt="">
+    <div class="sprite" id="t-press"></div>
+    <div id="t-import">
+      <div class="in">
+        <div class="h txt" data-t="imp_h"></div>
+        <div class="s txt" data-t="imp_s"></div>
+        <div><label class="pick txt"><span class="b ba">A</span> <span data-t="imp_pick"></span><input id="t-file" type="file" webkitdirectory multiple hidden></label></div>
+      </div>
+    </div>
+    <div id="t-status" class="txt"></div>
+    <div id="t-foot-l" class="txt" data-t="foot_l"></div>
+    <div id="t-foot-r" class="txt" data-t="foot_r"></div>
+  </div>
+
+  <!-- main menu -->
+  <div class="screen" id="s-menu">
+    <img class="l" id="m-city" src="../../private/ui_extract/04_ae2__main_menu__vfx__main_menu/main_menu_5.png" alt="">
+    <img class="l" id="m-glow" src="../../private/ui_extract/04_ae2__main_menu__vfx__main_menu/main_menu_4.png" alt="">
+    <div class="l" id="m-shade"></div>
+    <img class="l" id="m-glow2" src="../../private/ui_extract/04_ae2__main_menu__vfx__main_menu/main_menu_4.png" alt="">
+    <img class="l" id="m-rays" src="../../private/ui_extract/04_ae2__main_menu__vfx__main_menu/main_menu_10.png" alt="">
+    <img class="l" id="m-burst" src="../../private/ui_extract/04_ae2__main_menu__vfx__main_menu/main_menu_15.png" alt="">
+    <div class="sprite stroke" id="m-st1"></div>
+    <div class="sprite stroke" id="m-st2"></div>
+    <img class="l" id="m-ryu" src="../../private/ui_extract/04_ae2__main_menu__vfx__main_menu/main_menu_11.png" alt="">
+    <img class="l" id="m-blast" src="../../private/ui_extract/04_ae2__main_menu__vfx__main_menu/main_menu_6.png" alt="">
+    <img class="l" id="m-bush" src="../../private/ui_extract/04_ae2__main_menu__item/item_4.png" alt="">
+    <img class="l" id="m-paper" src="../../private/ui_extract/04_ae2__main_menu__vfx__main_menu/main_menu_2.png" alt="">
+    <img class="l" id="m-tstroke" src="../../private/ui_extract/04_ae2__main_menu__title/title_1.png" alt="">
+    <img class="l" id="m-wire1" src="../../private/ui_extract/04_ae2__main_menu__vfx__main_menu/main_menu_0.png" alt="">
+    <img class="l" id="m-wire2" src="../../private/ui_extract/04_ae2__main_menu__vfx__main_menu/main_menu_1.png" alt="">
+    <img class="l" id="m-wire3" src="../../private/ui_extract/04_ae2__main_menu__vfx__main_menu/main_menu_0.png" alt="">
+    <div class="sprite brush" id="m-title"></div>
+    <div class="badge" id="m-badge"><img src="../../private/ui_extract/04_ae2__edition_mark__edition_mark/edition_mark_2.png" alt=""></div>
+    <div class="list txt" id="m-list"></div>
+    <div class="desc txt" id="m-desc"></div>
+    <div class="hints txt" id="m-hints"></div>
+  </div>
+
+  <!-- options: the top list and its pages share the wall -->
+  <div class="screen" id="s-opts">
+    <img class="l" id="o-wall" src="../../private/ui_extract/option__option_bg/option_bg_0.png" alt="">
+    <div class="l" id="o-dark"></div>
+    <img class="l" id="o-bush" src="../../private/ui_extract/option__option/option_8.png" alt="">
+    <div id="o-top">
+      <img class="l" id="o-tstroke" src="../../private/ui_extract/04_ae2__main_menu__title/title_1.png" alt="">
+      <div class="sprite brush" id="o-title"></div>
+      <div class="list txt" id="o-list"></div>
+      <div class="badge" id="o-badge"><img src="../../private/ui_extract/04_ae2__edition_mark__edition_mark/edition_mark_2.png" alt=""><div class="ver txt" id="o-ver"></div></div>
+    </div>
+    <div id="o-page">
+      <img class="l" id="p-bar" src="../../private/ui_extract/option__option/option_0.png" alt="">
+      <div id="p-title" class="txt"></div>
+      <div id="p-tabs" class="txt"></div>
+      <div class="list txt" id="p-rows"></div>
+    </div>
+    <div class="desc txt" id="o-desc"></div>
+    <div class="hints txt" id="o-hints"></div>
+  </div>
+
+  <!-- JOGAR: the game's "now loading" -->
+  <div class="screen" id="s-load">
+    <img class="l" id="ld-dot" src="../../private/ui_extract/now_loading__now_loading/now_loading_17.png" alt="">
+    <div class="sprite" id="ld-word"></div>
+  </div>
+
+  <div id="o-msg" class="txt"></div>
+  <div id="fade"></div>
+  <div id="noassets" data-t="noassets"></div>
+</div>
+<script src="launcher-game.js"></script>
+<script src="launcher-game-ui.js"></script>
+</body>
+</html>

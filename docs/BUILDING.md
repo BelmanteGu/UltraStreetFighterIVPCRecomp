@@ -73,6 +73,8 @@ All read the game in place and write nothing into it. `private/` (gitignored) ho
 | [tools/funcs/audit.py](tools/funcs/audit.py) | Counts places where a function is likely still missing |
 | [tools/term_shot.py](tools/term_shot.py) | Terminal-style JPEG of a tool's output, for `docs/media/` |
 | [tools/check_repo.py](tools/check_repo.py) | Checks the rules: files of at most 700 lines, no game content tracked |
+| [tools/ui_extract.py](tools/ui_extract.py) | The game's UI pictures (`.emz`) as PNGs in `private/ui_extract/`, for the launcher mock-ups |
+| [tools/font_extract.py](tools/font_extract.py) | The game's fonts as `.ttf` in `private/fonts/` |
 
 
 ## Building and running (PC, Linux)
@@ -161,3 +163,20 @@ The toast uses the game's own fonts when they are in `<data>/fonts/` (`tools/fon
 ~/.local/share/usfiv-pc/fonts`), else a built-in one. Nothing of this goes into git. The export's format:
 [studies/achievements-saves-android-export.md](studies/achievements-saves-android-export.md), sections 3 and 4.
 
+### The launcher mock-up in the game's look
+
+[mockups/launcher-game.html](mockups/launcher-game.html) is the launcher drawn with the game's own pictures and fonts:
+the title screen (import the game's folder, then press start), the main menu (Play, Settings, Achievements,
+Statistics, Game files, About, Quit) and the options screen with the Android launcher's settings, with the game's
+transitions. The pictures come from your own Steam copy into `private/` (never into git):
+
+```sh
+.venv/bin/python -I tools/ui_extract.py --ui dlc/04_ae2/ui main_menu edition_mark advertise/title
+.venv/bin/python -I tools/ui_extract.py --ui resource/ui option now_loading
+.venv/bin/python -I tools/font_extract.py
+xdg-open docs/mockups/launcher-game.html          # Chrome / Chromium / Firefox, opened from the repository
+```
+
+Arrows / WASD move, Enter confirms, Esc goes back, Q / E change page, X restores defaults; a gamepad and the
+mouse work too. `?lang=en` shows it in English, `?demo=1` walks through the screens by itself. Without the
+pictures it still works, on a plain background, and says which tool to run.
