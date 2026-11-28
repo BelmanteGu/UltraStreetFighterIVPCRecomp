@@ -3,6 +3,25 @@
 Dated entries, newest first. Each entry says what was done, what was verified (and where) and links its study and
 screenshots.
 
+## 2026-11-27: Android performance on a weak tablet (Galaxy Tab S6 Lite, Adreno 618, 4 GB)
+
+![The title screen's demo fight on the Galaxy Tab S6 Lite at 540 lines, textures as ETC2](media/m16-tab-s6-lite-540.jpg)
+
+Target: a locked 60 fps at 540 lines or more. Measured on the title screen's demo fight (the game plays it on its
+own: the same kind of scene every time), with the GPU's per-pass timer (`DXVK_PASSLOG=1 DXVK_PASSTIME=1`), DXVK's
+memory HUD, `simpleperf` (on- and off-CPU) and the kernel's GPU busy counter. Step by step:
+
+| Step | What was wrong | Change | Result |
+|---|---|---|---|
+| Rayman port's Android work | DXVK 1.9.2b reads no `DXVK_CONFIG` on Android (our 60 fps cap and present mode never applied); centroid on every ps < 3 input; a new framebuffer per render-target change | its 9 DXVK patches (`tools/android/dxvk_mobile_*.patch`), options as a file, BCeNabler / player's driver (`gpu_driver.c`), Adreno boost (`gpu_boost.c`), state cache | |
+| Killed loading a fight | DXVK 1.9 never frees a 128 MB memory chunk: ~660 MB over what was in use | `dxvk_mobile_memory.patch`: 32 MB chunks, empty ones freed | fights load (GPU memory at the menu 922 -> 409 MB) |
+| Game thread waiting | one condition variable for every event: each `SetEvent` woke all threads; 25 threads pinned to the 2 fast cores | per-object condition variables, lock-free critical sections, `getenv` cache, only the main thread pinned when there are under 4 fast cores | the CPU is no longer the limit (514% of 800% idle) |
+| GPU: textures | no BC on Qualcomm's 512.502 driver (BCeNabler cannot patch it): DXT decoded to RGBA8 | DXT re-encoded as ETC2 + EAC (etcpak; `dxvk_mobile_etc2.patch`), as the MK9 port does ([study](studies/mk9-android-apk.md)) | |
+| GPU: depth | post-processing passes loaded and stored the unused depth buffer | `dxvk_mobile_ds_detach.patch` | 540 lines: 43-44 -> 49 fps |
+
+Per-pass GPU time at 540 lines before the last two steps (a frame of ~21 ms): the 3D scene (3 render targets) 7.4 ms,
+post-processing 5.9 ms, shadows 3.5 ms, reduced-size effects 2.1 ms. At 360 lines the fight holds 59-60 fps.
+
 ## 2026-11-22: phones without DXT textures (Redmi 10C, Adreno 610); the phone package
 
 ![The Redmi 10C in the main menu, the textures decoded on the CPU](media/m15-redmi-dxt-emu.jpg)
