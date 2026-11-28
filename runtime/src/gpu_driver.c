@@ -21,6 +21,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include <SDL3/SDL.h>
@@ -118,10 +119,49 @@ static void enable_bcn(PFN_vkGetInstanceProcAddr gipa) {
     if (destroy) destroy(inst, NULL);
 }
 
+/* A driver dropped in our data folder (<data>/gpu_driver/: meta.json with "libraryName", and that library, as the
+ * AdrenoTools zips hold them): copied into the app's private storage (a library cannot be loaded from shared storage)
+ * as gpu_drivers/imported/ and selected; the folder is then emptied. USF_GPU_DRIVER=system ignores the choice. */
+static void import_dropped(void) {
+    extern char g_data_dir[1024];
+    char src[1100], meta[1200], lib[128] = "";
+    snprintf(src, sizeof src, "%s/gpu_driver", g_data_dir);
+    snprintf(meta, sizeof meta, "%s/meta.json", src);
+    FILE *m = fopen(meta, "r");
+    if (!m) return;
+    char buf[4096];
+    size_t n = fread(buf, 1, sizeof buf - 1, m);
+    fclose(m);
+    buf[n] = 0;
+    const char *k = strstr(buf, "\"libraryName\"");
+    if (k && (k = strchr(k + 13, '"')) && strchr(k + 1, '"')) snprintf(lib, sizeof lib, "%.*s", (int)(strchr(k + 1, '"') - k - 1), k + 1);
+    if (!lib[0] || strchr(lib, '/')) return;
+    char root[400], dst_dir[600], from[1300], to[800], selected[512];
+    paths(root, sizeof root, NULL, NULL, 0);
+    snprintf(dst_dir, sizeof dst_dir, "%s/imported", root);
+    mkdir(root, 0700);
+    mkdir(dst_dir, 0700);
+    snprintf(from, sizeof from, "%s/%s", src, lib);
+    snprintf(to, sizeof to, "%s/%s", dst_dir, lib);
+    FILE *in = fopen(from, "rb"), *out = in ? fopen(to, "wb") : NULL;
+    size_t total = 0;
+    if (in && out) { while ((n = fread(buf, 1, sizeof buf, in)) > 0) total += fwrite(buf, 1, n, out); }
+    if (out) fclose(out);
+    if (in) fclose(in);
+    if (!total) return;
+    snprintf(selected, sizeof selected, "%s/selected", root);
+    FILE *s = fopen(selected, "w");
+    if (s) { fprintf(s, "imported\n%s\n", lib); fclose(s); }
+    unlink(from);
+    unlink(meta);
+    fprintf(stderr, "usf: gpu driver imported from %s (%s, %zu bytes)\n", src, lib, total);
+}
+
 void gpu_driver_prepare(void);
 void gpu_driver_prepare(void) {
     static int done;
     if (done++) return;
+    import_dropped();
     PFN_vkGetInstanceProcAddr gipa = open_driver();
     if (!gipa) return;
     /* USF_GPU_TURBO=1 (test): ask the kernel's GPU driver (KGSL) to keep the Adreno at its highest clock, within its

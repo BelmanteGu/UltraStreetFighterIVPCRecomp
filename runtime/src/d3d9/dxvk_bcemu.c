@@ -7,7 +7,12 @@
  * still sees DXT (GetLevelDesc / GetDesc, CheckDeviceFormat, its lock's pitch and its guest copy), and each Unlock
  * decodes the locked rows of blocks into DXVK's level (vk/vk_bcdec.c). Textures from DDS files (dxvk_d3dx.c) and
  * D3DXLoadSurfaceFromMemory (d3dx9.c) likewise. From the Rayman Origins PC port (the same bridge).
- * What it does not do: DXT volume textures; re-compressing to a phone format (the level takes 4x / 8x the memory).
+ * ETC2: where the GPU takes ETC2 textures (every Adreno and Mali; DXVK knows them through
+ * tools/android/dxvk_mobile_etc2.patch) and the runtime has the encoder (etcpak, Android builds: etc2_encode.cpp),
+ * the decoded blocks are encoded again as ETC2 + EAC alpha (16 bytes a 4x4 block, a quarter of RGBA8, as the MK9
+ * Android port does): the memory and the texture bandwidth the GPU reads stay close to DXT's (RGBA8 made a Galaxy
+ * Tab S6 Lite's fight GPU-bound and its 4 GB short). USF_ETC2=0: RGBA8 instead.
+ * What it does not do: DXT volume textures.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -17,10 +22,14 @@
 #include "dxvk_bridge.h"
 
 #define A8B8G8R8 32u
+#define ETC2_RGBA 0x41325445u                           /* MAKEFOURCC('E','T','2','A'): dxvk_mobile_etc2.patch */
 void bc_decode(int kind, const uint8_t *src, uint8_t *dst, uint32_t w, uint32_t h);   /* vk/vk_bcdec.c */
+/* etcpak's ETC2 RGBA encoder (etc2_encode.cpp, Android builds only): `blocks` 4x4 blocks from a strip of 4 rows of
+ * `width` pixels (bytes B G R A) */
+void etc2_encode_rgba(const uint32_t *bgra, void *dst, uint32_t blocks, size_t width) __attribute__((weak));
 
-static int emu = -1;
-/* once DXVK's IDirect3D9 exists: does the GPU take DXT1 textures? */
+static int emu = -1, etc;
+/* once DXVK's IDirect3D9 exists: does the GPU take DXT1 textures? if not, ETC2? */
 void dxe_probe(void *d3d9) {
     const char *e = getenv("USF_BC_EMU");
     if (e && *e) emu = *e != '0';
@@ -29,10 +38,14 @@ void dxe_probe(void *d3d9) {
         int32_t r = (int32_t)dxb_method(d3d9, 10)(d3d9, 0, 1, 22, 0, 3, 0x31545844u, 0, 0, 0, 0, 0);
         emu = r < 0;
     }
-    if (emu) fprintf(stderr, "usf: the GPU has no DXT textures: they are decoded to RGBA8 on the CPU\n");
+    if (emu > 0 && etc2_encode_rgba && !(getenv("USF_ETC2") && *getenv("USF_ETC2") == '0'))
+        etc = (int32_t)dxb_method(d3d9, 10)(d3d9, 0, 1, 22, 0, 3, ETC2_RGBA, 0, 0, 0, 0, 0) >= 0;
+    if (emu > 0) fprintf(stderr, "usf: the GPU has no DXT textures: they are decoded on the CPU into %s\n", etc ? "ETC2" : "RGBA8");
 }
 int dxe_on(void) { return emu > 0; }
 int dxe_block(uint32_t f) { return f == 0x31545844u || f == 0x32545844u || f == 0x33545844u || f == 0x34545844u || f == 0x35545844u; }
+uint32_t dxe_format(void) { return etc ? ETC2_RGBA : A8B8G8R8; }   /* what an emulated DXT texture is made as */
+uint32_t dxe_rows_per_pitch(void) { return etc ? 1u : 4u; }          /* DXVK's lock pitch: a block row (ETC2) or a line */
 static int kind_of(uint32_t f) { return f == 0x31545844u ? 1 : f == 0x32545844u || f == 0x33545844u ? 2 : 3; }
 
 /* A device create call about to go to DXVK: the format argument is swapped when it is DXT; returns the DXT format
@@ -41,19 +54,27 @@ uint32_t dxe_create(int slot, uint64_t *x) {
     int at = slot == 23 ? 4 : slot == 25 ? 3 : slot == 36 ? 2 : -1;
     if (at < 0 || !dxe_on() || !dxe_block((uint32_t)x[at])) return 0;
     uint32_t f = (uint32_t)x[at];
-    x[at] = A8B8G8R8;
+    x[at] = dxe_format();
     return f;
 }
 
-/* Unlock of an emulated level: `rows` of blocks (pitch `gp` in the guest copy) into DXVK's RGBA rows (pitch np),
- * at most w x h pixels */
+/* Unlock of an emulated level: `rows` of blocks (pitch `gp` in the guest copy) into DXVK's level at dst (pitch np: a
+ * line of RGBA8, or a row of ETC2 blocks), at most w x h pixels */
 void dxe_decode(uint32_t fmt, const uint8_t *src, uint32_t gp, uint32_t rows, uint8_t *dst, uint32_t np, uint32_t w, uint32_t h) {
     if (!w || !h) return;
-    uint8_t *strip = malloc((size_t)w * 4 * 4);
+    uint32_t w4 = (w + 3) & ~3u;
+    uint8_t *strip = malloc((size_t)w4 * 4 * 4);
+    if (!strip) return;
     for (uint32_t r = 0; r < rows && r * 4 < h; r++) {
         uint32_t lines = h - r * 4 < 4 ? h - r * 4 : 4;
-        bc_decode(kind_of(fmt), src + (size_t)r * gp, strip, w, lines);
-        for (uint32_t y = 0; y < lines; y++) memcpy(dst + (size_t)(r * 4 + y) * np, strip + (size_t)y * w * 4, (size_t)w * 4);
+        if (etc) {
+            bc_decode(kind_of(fmt), src + (size_t)r * gp, strip, w4, 4);
+            for (size_t i = 0; i < (size_t)w4 * 4; i++) { uint8_t t = strip[4 * i]; strip[4 * i] = strip[4 * i + 2]; strip[4 * i + 2] = t; }
+            etc2_encode_rgba((const uint32_t *)strip, dst + (size_t)r * np, w4 / 4, w4);
+        } else {
+            bc_decode(kind_of(fmt), src + (size_t)r * gp, strip, w, lines);
+            for (uint32_t y = 0; y < lines; y++) memcpy(dst + (size_t)(r * 4 + y) * np, strip + (size_t)y * w * 4, (size_t)w * 4);
+        }
     }
     free(strip);
 }

@@ -198,7 +198,8 @@ uint32_t x_D3DXLoadSurfaceFromMemory(CPU *c, uint32_t a) {
             if (dx + w > desc[6]) w = desc[6] > dx ? desc[6] - dx : 0;
             if (dy + h > desc[7]) h = desc[7] > dy ? desc[7] - dy : 0;
             dxe_decode(sf, HOST(ARG(3) + sy / 4 * sp + d3d_pitch(sf, sx)), sp, (h + 3) / 4,
-                       lr.bits + (size_t)dy * (uint32_t)lr.pitch + (size_t)dx * 4, (uint32_t)lr.pitch, w, h);
+                       dxe_rows_per_pitch() == 1 ? lr.bits + (size_t)(dy / 4) * (uint32_t)lr.pitch + (size_t)(dx / 4) * 16
+                                                 : lr.bits + (size_t)dy * (uint32_t)lr.pitch + (size_t)dx * 4, (uint32_t)lr.pitch, w, h);
         } else
             load_into(lr.bits, (uint32_t)lr.pitch, desc[0], desc[6], desc[7], (uint32_t)lr.pitch * rows, a);
         dxb_method(dw->nat, 14)(dw->nat, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);                            /* UnlockRect */

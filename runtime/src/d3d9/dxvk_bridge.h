@@ -109,6 +109,8 @@ void dxe_probe(void *d3d9);
 int dxe_on(void);
 int dxe_block(uint32_t f);
 uint32_t dxe_create(int slot, uint64_t *x);
+uint32_t dxe_format(void);           /* what an emulated DXT texture is made as (ETC2 or A8B8G8R8) */
+uint32_t dxe_rows_per_pitch(void);   /* lines per DXVK lock pitch: 1 (ETC2: a block row) or 4 (RGBA8) */
 void dxe_decode(uint32_t fmt, const uint8_t *src, uint32_t gp, uint32_t rows, uint8_t *dst, uint32_t np, uint32_t w, uint32_t h);
 /* dxvk_present.c */
 void dxb_after_present(void *dev, void *chain);

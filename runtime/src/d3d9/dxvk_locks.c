@@ -96,7 +96,7 @@ uint32_t dxb_lock_rect(Wrap *w, int slot, uint64_t face, uint64_t level, uint32_
         xoff = blk ? (left / 4) * (desc[0] == 0x31545844u ? 8u : 16u) : left * d3d_format_bpp(desc[0]) / 8;
     }
     lock_push(w, key | 0x20000000u | (flags & LOCK_READONLY ? 0x80000000u : 0), ts->guest + y0 * pitch,
-              (y1 > y0 ? y1 - y0 : 0) * pitch, lr.bits + (size_t)y0 * (w->bcfmt ? 4u * (uint32_t)lr.pitch : pitch));
+              (y1 > y0 ? y1 - y0 : 0) * pitch, lr.bits + (size_t)y0 * (w->bcfmt ? 4u / dxe_rows_per_pitch() * (uint32_t)lr.pitch : pitch));
     if (w->bcfmt) {
         Lock *l = w->locks;
         l->bc = desc[0]; l->gp = pitch; l->np = (uint32_t)lr.pitch;

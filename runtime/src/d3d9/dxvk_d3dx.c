@@ -43,7 +43,7 @@ uint32_t dxb_d3dx_texture(CPU *c, uint32_t device, uint32_t src, uint32_t size, 
     if (want && want < 0xFFFFFFF0u && want < levels) levels = want;
     void *tex = NULL;
     int32_t r;
-    uint32_t bc = kind != 4 && dxe_on() && dxe_block(fmt) ? fmt : 0, mk = bc ? 32u : fmt;   /* (dxvk_bcemu.c) */
+    uint32_t bc = kind != 4 && dxe_on() && dxe_block(fmt) ? fmt : 0, mk = bc ? dxe_format() : fmt;   /* (dxvk_bcemu.c) */
     if (kind == 4) r = (int32_t)dxb_method(dev, 24)(dev, width, height, depth, levels, usage, fmt, pool, (uint64_t)(uintptr_t)&tex, 0, 0, 0);
     else if (kind == 3) r = (int32_t)dxb_method(dev, 25)(dev, width, levels, usage, mk, pool, (uint64_t)(uintptr_t)&tex, 0, 0, 0, 0, 0);
     else r = (int32_t)dxb_method(dev, 23)(dev, width, height, levels, usage, mk, pool, (uint64_t)(uintptr_t)&tex, 0, 0, 0, 0);

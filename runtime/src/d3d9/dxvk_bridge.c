@@ -68,6 +68,7 @@ int dxb_enabled(void) {
      * S6 Lite: the system killed the game). Smaller chunks, freed when empty. */
     setenv("DXVK_FREE_CHUNKS", "1", 0);
     setenv("DXVK_CHUNK_MB", "32", 0);
+    setenv("DXVK_DS_DETACH", "1", 0);       /* depth / stencil bound only when a draw uses it (dxvk_mobile_ds_detach.patch) */
     {   /* the pipeline state cache in our data folder: pipelines made once, not hitching again at the next start */
         extern char g_data_dir[1024];
         if (!getenv("DXVK_STATE_CACHE_PATH")) setenv("DXVK_STATE_CACHE_PATH", g_data_dir, 1);
