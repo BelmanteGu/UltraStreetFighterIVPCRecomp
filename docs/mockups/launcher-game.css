@@ -26,7 +26,7 @@ html, body { margin: 0; height: 100%; background: #000; overflow: hidden; user-s
 
 /* ---------- title screen (advertise/title: grunge wall, the ULTRA logo, "press start") ---------- */
 #s-title { background: #2b2a24; }
-#t-wall { left: -6px; top: -180px; width: 3072px; height: 1536px; transform-origin: 0 0; filter: brightness(1.05) contrast(1.1);
+#t-wall { left: 0; top: -180px; width: 3072px; height: 1536px; transform-origin: 0 0; filter: brightness(1.05) contrast(1.1);
           animation: wall 16s ease-in-out infinite alternate; }
 @keyframes wall { from { transform: none; filter: brightness(.95) contrast(1.1); } to { transform: scale(1.03); filter: brightness(1.15) contrast(1.05); } }
 .smudge { width: 1100px; height: 1100px; opacity: .35; mix-blend-mode: multiply; animation: drift 14s ease-in-out infinite alternate; }
