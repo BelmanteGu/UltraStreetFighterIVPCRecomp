@@ -15,6 +15,14 @@
 
 #include "usf/cpu.h"
 
+/* getenv / setenv remembered (env_cache.c): the runtime reads its switches in hot paths (2% of the game thread in
+ * getenv on a Galaxy Tab S6 Lite fight) */
+#include <stdlib.h>
+char *usf_getenv(const char *name);
+int usf_setenv(const char *name, const char *value, int overwrite);
+#define getenv(n) usf_getenv(n)
+#define setenv(n, v, o) usf_setenv(n, v, o)
+
 typedef uint32_t (*HleFn)(CPU *c, uint32_t a);
 
 enum { CONV_STDCALL = 0, CONV_CDECL = 1, CONV_CALLSITE = 2 };   /* CALLSITE: pop what the caller pushed */

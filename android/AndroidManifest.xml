@@ -31,6 +31,9 @@
         android:requestLegacyExternalStorage="true"
         android:theme="@style/Theme.Usfiv">
 
+        <!-- simpleperf from adb (CPU profiles of the release build; no debugging) -->
+        <profileable android:shell="true" />
+
         <activity
             android:name=".LauncherActivity"
             android:exported="true"

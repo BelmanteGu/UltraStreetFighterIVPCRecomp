@@ -380,7 +380,43 @@ static uint32_t dispatch(CPU *c, uint32_t a, int slot) {
 }
 
 /* one thunk target per slot; the wrapper's type picks the signature */
-#define S1(n) static uint32_t s##n(CPU *c, uint32_t a) { return dispatch(c, a, n); }
+/* USF_SLOWCALLS=1 (analysis): wall time of every Direct3D call by object type and method, the 8 costliest printed
+ * every 2 s (a call where the game thread waits for the GPU shows up as milliseconds per frame) */
+uint32_t usf_ms(void);                                   /* dxvk_present.c */
+static int slowcalls = -1;
+static double sc_ms[DXB_NTYPES][128];
+static uint32_t sc_n[DXB_NTYPES][128], sc_t0;
+static void slowcalls_report(void) {
+    uint32_t now = usf_ms(), f0 = g_dev.frames;
+    static uint32_t last_f;
+    if (now - sc_t0 < 2000) return;
+    uint32_t nf = f0 - last_f ? f0 - last_f : 1;
+    for (int k = 0; k < 8; k++) {
+        int bt = 0, bs = 0;
+        for (int t = 0; t < DXB_NTYPES; t++) for (int m = 0; m < 128; m++) if (sc_ms[t][m] > sc_ms[bt][bs]) { bt = t; bs = m; }
+        if (sc_ms[bt][bs] <= 0) break;
+        fprintf(stderr, "usf: slowcalls: type %d method %d: %.2f ms/frame (%u calls/frame)\n", bt, bs, sc_ms[bt][bs] / nf, sc_n[bt][bs] / nf);
+        sc_ms[bt][bs] = -sc_ms[bt][bs];
+    }
+    memset(sc_ms, 0, sizeof sc_ms); memset(sc_n, 0, sizeof sc_n);
+    sc_t0 = now; last_f = f0;
+}
+static uint32_t timed_dispatch(CPU *c, uint32_t a, int slot) {
+    if (slowcalls < 0) slowcalls = getenv("USF_SLOWCALLS") != NULL;
+    if (!slowcalls) return dispatch(c, a, slot);
+    Wrap *w = dxb_of(R32(a));
+    struct timespec t0, t1;
+    clock_gettime(CLOCK_MONOTONIC, &t0);
+    uint32_t r = dispatch(c, a, slot);
+    clock_gettime(CLOCK_MONOTONIC, &t1);
+    if (w && w->type > 0 && w->type < DXB_NTYPES && slot < 128) {
+        sc_ms[w->type][slot] += (double)(t1.tv_sec - t0.tv_sec) * 1e3 + (double)(t1.tv_nsec - t0.tv_nsec) / 1e6;
+        sc_n[w->type][slot]++;
+    }
+    slowcalls_report();
+    return r;
+}
+#define S1(n) static uint32_t s##n(CPU *c, uint32_t a) { return timed_dispatch(c, a, n); }
 #define S10(n) S1(n##0) S1(n##1) S1(n##2) S1(n##3) S1(n##4) S1(n##5) S1(n##6) S1(n##7) S1(n##8) S1(n##9)
 S1(0) S1(1) S1(2) S1(3) S1(4) S1(5) S1(6) S1(7) S1(8) S1(9)
 S10(1) S10(2) S10(3) S10(4) S10(5) S10(6) S10(7) S10(8) S10(9) S10(10) S10(11)

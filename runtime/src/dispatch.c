@@ -76,34 +76,38 @@ int usf_thunk_call(CPU *c, uint32_t target) {
     return 1;
 }
 
-static void (*find(const USFEntry *t, unsigned n, uint32_t a))(CPU *) {
+/* indirect calls are most of the game's calls (C++ virtuals): a direct-mapped cache in front of the binary search
+ * over ~52,000 functions. Shared by all threads, one 64-bit word per slot (guest address above, the function's index
+ * below), read and written whole, so no lock; it was per thread (__thread), and in a shared library each access went
+ * through the TLS resolver (1% of the game thread on Android). Thunks are not cached (usf_thunk_call is cheap). */
+#define ICACHE_BITS 15
+static uint64_t icache[1u << ICACHE_BITS];
+static void (*const *icache_fn(uint64_t v))(CPU *) {
+    uint32_t i = (uint32_t)v;
+    if (i & 0x80000000u) return &usf_table_cryptopp[i & 0x7FFFFFFFu].fn;
+    return &usf_table[i].fn;
+}
+static long find_index(const USFEntry *t, unsigned n, uint32_t a) {
     unsigned lo = 0, hi = n;
     while (lo < hi) {
         unsigned mid = (lo + hi) / 2;
         if (t[mid].addr < a) lo = mid + 1; else hi = mid;
     }
-    return lo < n && t[lo].addr == a ? t[lo].fn : NULL;
+    return lo < n && t[lo].addr == a ? (long)lo : -1;
 }
-
-static void (*lookup(uint32_t a))(CPU *) {
-    void (*fn)(CPU *) = find(usf_table, usf_table_count, a);
-    if (!fn && usf_table_cryptopp) fn = find(usf_table_cryptopp, usf_table_cryptopp_count, a);
-    return fn;
-}
-
-/* indirect calls are most of the game's calls (C++ virtuals): a per-thread direct-mapped cache in front of the
- * binary search over ~52,000 functions */
-#define ICACHE 8192
-static __thread struct { uint32_t addr; void (*fn)(CPU *); } icache[ICACHE];
 
 void usf_icall(CPU *c, uint32_t target) {
-    unsigned slot = (target >> 2) & (ICACHE - 1);
-    if (icache[slot].addr == target && icache[slot].fn) { icache[slot].fn(c); return; }
+    uint32_t h = (target * 2654435761u) >> (32 - ICACHE_BITS);
+    uint64_t v = __atomic_load_n(&icache[h], __ATOMIC_RELAXED);
+    if (v && (uint32_t)(v >> 32) == target) { (*icache_fn(v))(c); return; }
     if (usf_thunk_call(c, target)) return;
-    void (*fn)(CPU *) = lookup(target);
-    if (fn) { icache[slot].addr = target; icache[slot].fn = fn; }
-    if (!fn) usf_unknown(c, target, "indirect call to an address with no lifted function");
-    fn(c);
+    long i = find_index(usf_table, usf_table_count, target);
+    uint32_t tag = 0;
+    if (i < 0 && usf_table_cryptopp) { i = find_index(usf_table_cryptopp, usf_table_cryptopp_count, target); tag = 0x80000000u; }
+    if (i < 0) { usf_unknown(c, target, "indirect call to an address with no lifted function"); return; }
+    v = (uint64_t)target << 32 | ((uint32_t)i | tag);
+    __atomic_store_n(&icache[h], v, __ATOMIC_RELAXED);
+    (*icache_fn(v))(c);
 }
 
 /* Calls game code at `addr` with `n` dword arguments, as the game would (pushes the arguments right to left and a
