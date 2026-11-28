@@ -479,6 +479,12 @@ uint32_t k32_GetPrivateProfileStringA(CPU *c, uint32_t a) {
         }
         if (!ok && usf_screen_mode(0, &rw, &rh)) snprintf(val, sizeof val, "%ux%u", rw, rh);   /* else 720 lines */
     }
+    if (want_k && !strcasecmp(want_s, "GRAPHICS")) {   /* the launcher's Graphics options win (USF_GFX_<key>) */
+        char ek[96];
+        snprintf(ek, sizeof ek, "USF_GFX_%s", want_k);
+        const char *v = getenv(ek);
+        if (v && *v) snprintf(val, sizeof val, "%s", v);
+    }
     usf_log("GetPrivateProfileString [%s] %s (%s) -> \"%s\"\n", want_s, want_k ? want_k : "(all)", path, val);
     uint32_t n = (uint32_t)strlen(val);
     if (ARG(4) == 0) return 0;

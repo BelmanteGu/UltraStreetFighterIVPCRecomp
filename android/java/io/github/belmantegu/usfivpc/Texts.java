@@ -55,6 +55,16 @@ final class Texts {
         t("auto", "Automatic", "Automático");
         t("en", "English", "English");
         t("pt", "Português", "Português");
+        t("graphics", "Graphics", "Gráficos");
+        t("quality", "Quality", "Qualidade");
+        t("balanced", "Balanced", "Equilibrado");
+        t("performance", "Performance", "Desempenho");
+        t("custom", "Custom", "Personalizado");
+        t("system", "Phone's", "Do celular");
+        t("turnip", "Turnip", "Turnip");
+        t("low", "Low", "Baixo");
+        t("middle", "Medium", "Médio");
+        t("high", "High", "Alto");
         t("s270", "270p · 25%", "270p · 25%");
         t("s360", "360p · 33%", "360p · 33%");
         t("s540", "540p · 50%", "540p · 50%");

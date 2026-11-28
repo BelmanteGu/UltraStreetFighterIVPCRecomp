@@ -66,6 +66,9 @@ find android/java $SDL3_SRC/android-project/app/src/main/java/org/libsdl $W/gen 
 $JDK/bin/javac -nowarn --release 17 -classpath $JAR -d $W/classes @$W/sources.txt 2>&1 | grep -v "^Note:" || true
 $BT/d8 --release --min-api 29 --lib $JAR --output $W $(find $W/classes -name '*.class')
 
+# Turnip (Mesa, MIT: StevenMXZ's Android build in private/deps/turnip, not in git) beside libmain.so: the runtime's
+# automatic GPU driver choice on Adrenos without BC textures (runtime/src/gpu_driver.c)
+[ -f private/deps/turnip/libvulkan_freedreno.so ] && cp private/deps/turnip/libvulkan_freedreno.so private/android/lib/arm64-v8a/
 cp $W/base.apk $W/unsigned.apk
 .venv/bin/python -I - <<'EOF'
 import glob, os, zipfile

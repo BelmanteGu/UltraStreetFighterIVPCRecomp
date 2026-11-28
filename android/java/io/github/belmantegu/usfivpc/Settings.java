@@ -60,6 +60,32 @@ final class Settings {
         g.rows.add(r);
         tabs.add(g);
 
+        Tab gr = new Tab("graphics");                     /* (Graphics.java: the modes and the game's own options) */
+        String[][] rows = {
+            {"gmode", "Mode", "Quality: the game as on PC. Performance: 60 fps on weaker phones. Changing an option below makes it Custom.",
+             "Modo", "Qualidade: o jogo como no PC. Desempenho: 60 fps em celulares mais fracos. Mudar uma opção abaixo o deixa Personalizado."},
+            {"gdriver", "GPU driver", "Automatic: Turnip on Adrenos whose own driver lacks the game's texture format, else the phone's.",
+             "Driver da GPU", "Automático: Turnip nas Adreno cujo driver não tem o formato de textura do jogo; senão o do celular."},
+            {"gshadow", "Shadows", "The characters' shadows.", "Sombras", "As sombras dos personagens."},
+            {"gsoft", "Soft shadows", "Blurred shadow edges.", "Sombras suaves", "Bordas das sombras desfocadas."},
+            {"gblur", "Motion blur", "Blur on fast moves.", "Desfoque de movimento", "Desfoque nos golpes rápidos."},
+            {"gdof", "Depth of field", "The background slightly out of focus.", "Profundidade de campo", "O fundo levemente fora de foco."},
+            {"gparticle", "Effects", "Sparks, dust and hit effects.", "Efeitos", "Faíscas, poeira e efeitos de golpe."},
+            {"gmodel", "Characters", "The characters' detail.", "Personagens", "O detalhe dos personagens."},
+            {"gstage", "Stages", "The stages' detail.", "Cenários", "O detalhe dos cenários."},
+        };
+        for (String[] d : rows) {
+            r = new Row(d[0], Type.CHOICE, d[1], d[2], d[3], d[4]);
+            r.vals = Graphics.values(d[0]);
+            r.restart = true;
+            gr.rows.add(r);
+        }
+        r = new Row("glean", Type.TOGGLE, "Lean texture reads", "Simpler texture reads in the shaders (faster on weak GPUs, the same picture).",
+                "Leitura de texturas leve", "Leitura de texturas mais simples nos shaders (mais rápido em GPUs fracas, a mesma imagem).");
+        r.restart = true;
+        gr.rows.add(r);
+        tabs.add(gr);
+
         Tab k = new Tab("controls");
         k.rows.add(new Row("touch", Type.TOGGLE, "On-screen controls", "The arcade lever and the eight buttons (player 1).",
                 "Controles na tela", "A alavanca de arcade e os oito botões (jogador 1)."));
@@ -112,6 +138,7 @@ final class Settings {
 
     /** The stored value as text (a toggle "true" / "false", a range its number, a choice its key). */
     static String get(Context c, String key) {
+        if (Graphics.handles(key) || key.equals("scale")) return Graphics.get(c, key);
         switch (key) {
             case "lang": return app(c).getString("lang", "auto");
             case "movies": return String.valueOf(app(c).getBoolean("movies", true));
@@ -129,6 +156,8 @@ final class Settings {
     }
 
     static void set(Context c, String key, String v) {
+        if (Graphics.handles(key)) { Graphics.set(c, key, v); return; }
+        if (key.equals("scale")) { Graphics.set(c, "scale", v); return; }   /* a scale of its own makes the mode Custom */
         SharedPreferences.Editor a = app(c).edit(), t = TouchLayout.prefs(c).edit();
         switch (key) {
             case "lang": case "scale": case "fps": a.putString(key, v); break;
@@ -179,7 +208,13 @@ final class Settings {
     }
 
     /** The restart-only values, to tell a change from what the running game started with. */
-    static String snapshot(Context c) { return get(c, "movies") + "|" + get(c, "scale"); }
+    static String snapshot(Context c) {
+        StringBuilder b = new StringBuilder(get(c, "movies") + "|" + get(c, "scale"));
+        for (String[] e : Graphics.env(c)) b.append('|').append(e[1]);
+        return b.toString();
+    }
 
-    static String restartValue(Context c, String key) { return key.equals("movies") || key.equals("scale") ? get(c, key) : null; }
+    static String restartValue(Context c, String key) {
+        return key.equals("movies") || key.equals("scale") || Graphics.handles(key) ? get(c, key) : null;
+    }
 }

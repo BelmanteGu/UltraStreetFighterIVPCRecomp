@@ -68,6 +68,7 @@ public class GameActivity extends SDLActivity implements TouchPad.SettingsListen
         startScale = Settings.get(this, "scale");
         setenv("USF_NO_MOVIES", "false".equals(startMovies) ? "1" : null);
         setenv("USF_LINES", String.valueOf(Settings.lines(this)));
+        for (String[] e : Graphics.env(this)) setenv(e[0], e[1]);   /* Options, Graphics (Graphics.java) */
         super.onCreate(savedInstanceState);
         if (mLayout == null) return;                // SDL failed to load and is showing its error dialog
         pad = new TouchPad(this);

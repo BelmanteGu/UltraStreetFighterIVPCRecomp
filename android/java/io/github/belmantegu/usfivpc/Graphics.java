@@ -1,0 +1,102 @@
+package io.github.belmantegu.usfivpc;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+/**
+ * Options, Graphics: a mode (Quality, Balanced, Performance) sets the game's own graphics options (its config.ini
+ * [GRAPHICS] keys), the resolution scale and DXVK's lean sampling at once; changing one of them makes the mode Custom.
+ * The GPU driver is chosen here too. GameActivity hands them to the runtime at start as USF_GFX_<key> (the runtime
+ * answers the game's config.ini reads with them: runtime/src/hle_k32_file.c), USF_GPU_DRIVER (gpu_driver.c) and
+ * DXVK_LEAN_SAMPLING.
+ * Performance was measured on a Galaxy Tab S6 Lite (Adreno 618) fight: 59-60 fps at 540 lines with Turnip; Quality is
+ * the game's own defaults.
+ */
+final class Graphics {
+    /** the game's keys, in the order of the rows; each with its values (the game's own words, lower case) */
+    static final String[][] KEYS = {
+        {"gshadow", "SelfShadowQuality", "off", "low", "middle", "high"},
+        {"gsoft", "SoftShadowQuality", "off", "low", "middle", "high"},
+        {"gblur", "MotionBlurQuality", "off", "low", "middle", "high"},
+        {"gdof", "DOF", "off", "on"},
+        {"gparticle", "ParticleQuality", "low", "middle", "high"},
+        {"gmodel", "ModelQuality", "low", "middle", "high"},
+        {"gstage", "StageQuality", "low", "middle", "high"},
+    };
+    static final String[] MODES = {"quality", "balanced", "performance", "custom"};
+    static final String[] DRIVERS = {"auto", "system", "turnip"};
+
+    /** a mode's values: the 7 game keys, then the resolution scale and lean sampling */
+    private static String[] preset(String mode) {
+        switch (mode) {
+            case "quality": return new String[] {"high", "high", "high", "on", "high", "high", "high", "s720", "false"};
+            case "balanced": return new String[] {"middle", "low", "low", "on", "middle", "high", "high", "s720", "true"};
+            default: return new String[] {"low", "off", "off", "off", "low", "high", "high", "s540", "true"};   /* performance */
+        }
+    }
+
+    private static SharedPreferences app(Context c) { return c.getSharedPreferences(Settings.APP, Context.MODE_PRIVATE); }
+
+    static boolean handles(String key) { return key.startsWith("g") && (key.equals("gmode") || key.equals("gdriver") || key.equals("glean") || index(key) >= 0); }
+
+    private static int index(String key) {
+        for (int i = 0; i < KEYS.length; i++) if (KEYS[i][0].equals(key)) return i;
+        return -1;
+    }
+
+    static String mode(Context c) { return app(c).getString("gmode", "performance"); }
+
+    /** a graphics key's value: stored, else the current mode's */
+    static String get(Context c, String key) {
+        if (key.equals("gmode")) return mode(c);
+        if (key.equals("gdriver")) return app(c).getString("gdriver", "auto");
+        String m = mode(c), def;
+        String[] p = preset(m.equals("custom") ? "performance" : m);
+        if (key.equals("glean")) def = p[8];
+        else if (key.equals("scale")) def = p[7];
+        else { int i = index(key); def = i >= 0 ? p[i] : ""; }
+        return m.equals("custom") ? app(c).getString(key, def) : def;
+    }
+
+    static void set(Context c, String key, String v) {
+        SharedPreferences.Editor e = app(c).edit();
+        if (key.equals("gmode")) {
+            e.putString("gmode", v);
+            if (!v.equals("custom")) {                    /* the mode's values become the custom starting point */
+                String[] p = preset(v);
+                for (int i = 0; i < KEYS.length; i++) e.putString(KEYS[i][0], p[i]);
+                e.putString("scale", p[7]);
+                e.putString("glean", p[8]);
+            }
+        } else if (key.equals("gdriver")) {
+            e.putString("gdriver", v);
+        } else {
+            if (!mode(c).equals("custom")) {              /* keep the other values of the mode left */
+                for (String[] k : KEYS) e.putString(k[0], get(c, k[0]));
+                e.putString("glean", get(c, "glean"));
+                e.putString("scale", get(c, "scale"));
+            }
+            e.putString("gmode", "custom");
+            e.putString(key, v);
+        }
+        e.commit();
+    }
+
+    static String[] values(String key) {
+        if (key.equals("gmode")) return MODES;
+        if (key.equals("gdriver")) return DRIVERS;
+        int i = index(key);
+        String[] v = new String[KEYS[i].length - 2];
+        System.arraycopy(KEYS[i], 2, v, 0, v.length);
+        return v;
+    }
+
+    /** The runtime's switches for these options, as name / value pairs (GameActivity sets them before the game). */
+    static String[][] env(Context c) {
+        String[][] out = new String[KEYS.length + 2][];
+        for (int i = 0; i < KEYS.length; i++) out[i] = new String[] {"USF_GFX_" + KEYS[i][1], get(c, KEYS[i][0]).toUpperCase()};
+        out[KEYS.length] = new String[] {"USF_GPU_DRIVER", get(c, "gdriver")};
+        out[KEYS.length + 1] = new String[] {"DXVK_LEAN_SAMPLING", get(c, "glean").equals("true") ? "1" : "0"};
+        return out;
+    }
+}

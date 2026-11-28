@@ -31,7 +31,7 @@
 #include "adrenotools/driver.h"
 
 static int custom;
-static char name[128], dir_part[600];
+static char name[128], dir_part[600], trial_leaf[32] = "trial";
 
 static void chomp(char *s) { s[strcspn(s, "\r\n")] = 0; }
 static void paths(char *root, size_t n, const char *leaf, char *out, size_t m) {
@@ -157,12 +157,82 @@ static void import_dropped(void) {
     fprintf(stderr, "usf: gpu driver imported from %s (%s, %zu bytes)\n", src, lib, total);
 }
 
+/* The system's driver: an Adreno (Qualcomm's vendor id) without BC (DXT) textures? */
+static int system_lacks_bc(PFN_vkGetInstanceProcAddr gipa) {
+    PFN_vkCreateInstance create = (PFN_vkCreateInstance)gipa(NULL, "vkCreateInstance");
+    VkApplicationInfo ai = {.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO, .apiVersion = VK_API_VERSION_1_1};
+    VkInstanceCreateInfo ci = {.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO, .pApplicationInfo = &ai};
+    VkInstance inst = VK_NULL_HANDLE;
+    if (!create || create(&ci, NULL, &inst) != VK_SUCCESS) return 0;
+    PFN_vkEnumeratePhysicalDevices en = (PFN_vkEnumeratePhysicalDevices)gipa(inst, "vkEnumeratePhysicalDevices");
+    PFN_vkGetPhysicalDeviceProperties props = (PFN_vkGetPhysicalDeviceProperties)gipa(inst, "vkGetPhysicalDeviceProperties");
+    PFN_vkGetPhysicalDeviceFormatProperties fmt = (PFN_vkGetPhysicalDeviceFormatProperties)gipa(inst, "vkGetPhysicalDeviceFormatProperties");
+    PFN_vkDestroyInstance destroy = (PFN_vkDestroyInstance)gipa(inst, "vkDestroyInstance");
+    uint32_t n = 1;
+    VkPhysicalDevice pd = VK_NULL_HANDLE;
+    int lacks = 0;
+    if (en && props && fmt && en(inst, &n, &pd) >= 0 && n && pd) {
+        VkPhysicalDeviceProperties p;
+        VkFormatProperties fp;
+        props(pd, &p);
+        fmt(pd, VK_FORMAT_BC1_RGBA_UNORM_BLOCK, &fp);
+        lacks = p.vendorID == 0x5143 && !(fp.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT);
+    }
+    if (destroy) destroy(inst, NULL);
+    return lacks;
+}
+
+/* Turnip (Mesa's Vulkan driver for Adreno, MIT; StevenMXZ's Android build) shipped in the APK beside libmain.so, as
+ * libvulkan_freedreno.so. The launcher's GPU driver choice (USF_GPU_DRIVER): "auto" (default) uses it on an Adreno
+ * whose own driver has no BC textures (Snapdragon 6xx / 7xx with Qualcomm's 512.x: a Galaxy Tab S6 Lite fight at 540
+ * lines went from 51 to 59 fps, the game's DXT textures as they are), "turnip" always, "system" never. A run with it
+ * that drew nothing (turnip_trial left behind) turns it off for "auto" (turnip_failed). */
+static PFN_vkGetInstanceProcAddr open_bundled(PFN_vkGetInstanceProcAddr sys_gipa) {
+    const char *mode = getenv("USF_GPU_DRIVER");
+    if (mode && !strcmp(mode, "system")) return NULL;
+    int forced = mode && !strcmp(mode, "turnip");
+    Dl_info me;
+    char libdir[512] = "", hooks[512], path[700], root[400], trial[512], failed[512];
+    if (!dladdr((void *)open_bundled, &me) || !me.dli_fname) return NULL;
+    snprintf(libdir, sizeof libdir, "%s", me.dli_fname);
+    char *sl = strrchr(libdir, '/');
+    if (!sl) return NULL;
+    sl[1] = 0;
+    snprintf(path, sizeof path, "%slibvulkan_freedreno.so", libdir);
+    if (access(path, R_OK)) return NULL;
+    paths(root, sizeof root, "turnip_trial", trial, sizeof trial);
+    snprintf(failed, sizeof failed, "%s/turnip_failed", root);
+    mkdir(root, 0700);
+    if (access(trial, F_OK) == 0) {
+        fprintf(stderr, "usf: gpu driver: Turnip drew nothing in the last run: not used unless chosen\n");
+        FILE *t = fopen(failed, "w");
+        if (t) fclose(t);
+        unlink(trial);
+    }
+    if (!forced && (access(failed, F_OK) == 0 || !sys_gipa || !system_lacks_bc(sys_gipa))) return NULL;
+    snprintf(hooks, sizeof hooks, "%s", libdir);
+    FILE *t = fopen(trial, "w");
+    if (t) fclose(t);
+    void *lib = adrenotools_open_libvulkan(RTLD_NOW, ADRENOTOOLS_DRIVER_CUSTOM, NULL, hooks, libdir, "libvulkan_freedreno.so", NULL, NULL);
+    if (!lib) { fprintf(stderr, "usf: gpu driver: Turnip could not be opened (%s)\n", dlerror()); unlink(trial); return NULL; }
+    custom = 1;
+    snprintf(name, sizeof name, "Turnip (in the app)");
+    snprintf(dir_part, sizeof dir_part, "libvulkan_freedreno.so");
+    snprintf(trial_leaf, sizeof trial_leaf, "turnip_trial");
+    fprintf(stderr, "usf: gpu driver: Turnip, shipped in the app (%s)\n", forced ? "chosen" : "automatic: the system's has no BC");
+    return (PFN_vkGetInstanceProcAddr)dlsym(lib, "vkGetInstanceProcAddr");
+}
+
 void gpu_driver_prepare(void);
 void gpu_driver_prepare(void) {
     static int done;
     if (done++) return;
     import_dropped();
     PFN_vkGetInstanceProcAddr gipa = open_driver();
+    if (!custom) {                                   /* no imported driver chosen: the one in the app, if it fits */
+        PFN_vkGetInstanceProcAddr t = open_bundled(gipa);
+        if (t) gipa = t;
+    }
     if (!gipa) return;
     /* USF_GPU_TURBO=1 (test): ask the kernel's GPU driver (KGSL) to keep the Adreno at its highest clock, within its
      * thermal limits (libadrenotools; for any driver, the system's or Turnip) */
@@ -183,12 +253,16 @@ void gpu_driver_good(void);
 void gpu_driver_good(void) {
     if (!custom) return;
     char root[400], trial[512], selected[512], failed[512];
-    paths(root, sizeof root, "trial", trial, sizeof trial);
+    paths(root, sizeof root, trial_leaf, trial, sizeof trial);
     snprintf(selected, sizeof selected, "%s/selected", root);
     snprintf(failed, sizeof failed, "%s/failed", root);
     if (!dl_iterate_phdr(found_in_dir, dir_part)) {
         fprintf(stderr, "usf: gpu driver %s did not load: the system's driver ran instead\n", name);
-        rename(selected, failed);
+        if (strcmp(trial_leaf, "trial")) {               /* the app's Turnip: not used again unless chosen */
+            snprintf(failed, sizeof failed, "%s/turnip_failed", root);
+            FILE *t = fopen(failed, "w");
+            if (t) fclose(t);
+        } else rename(selected, failed);
     } else fprintf(stderr, "usf: gpu driver %s works\n", name);
     unlink(trial);
     custom = 0;
