@@ -34,18 +34,77 @@ static int16_t axis(SDL_Gamepad *g, SDL_GamepadAxis a, int invert) {
 }
 
 /* USF_INPUT="600-610:S;700-705:A;..." presses buttons on pad 0 during frame ranges (unattended tests).
- * Letters: U D L R (d-pad), S start, K back, A B X Y, 1 = LB, 2 = RB, 3 = LT, 4 = RT. */
+ * Letters: U D L R (d-pad), S start, K back, A B X Y, 1 = LB, 2 = RB, 3 = LT, 4 = RT.
+ * A range may repeat a 6-frame press: "1000-1600/40:A" presses A at 1000, 1040, ... And a range may count from an
+ * event of the runtime instead of from frame 0: "joined+90-96:A" (90 frames after the event "joined"); before the
+ * event happens such a range is not active. Events (usf_input_event): "lobby" we created an online lobby, "joined"
+ * a player joined ours, "entered" we entered someone's lobby (steam_matchmaking.c), "battle" the match's input
+ * stream began (40 packets on channel 1001 within a second, steam_networking.c). Each instance of the game reads
+ * its own USF_INPUT, so two instances can play two different scripts. */
 #include "d3d9/d3d9.h"
+uint32_t usf_frame(void) { return g_dev.frames; }
+static struct { char name[16]; uint32_t frame; } events[8];
+static int nevents;
+void usf_input_event(const char *name) {
+    for (int i = 0; i < nevents; i++) if (!strcmp(events[i].name, name)) return;   /* the first time counts */
+    if (nevents == 8) return;
+    snprintf(events[nevents].name, sizeof events[nevents].name, "%s", name);
+    events[nevents++].frame = g_dev.frames;
+    fprintf(stderr, "usf: input event \"%s\" at frame %u\n", name, g_dev.frames);
+}
+int usf_input_event_seen(const char *name) {
+    for (int i = 0; i < nevents; i++) if (!strcmp(events[i].name, name)) return 1;
+    return 0;
+}
+static int event_frame(const char *name, size_t n, uint32_t *out) {
+    for (int i = 0; i < nevents; i++)
+        if (strlen(events[i].name) == n && !strncmp(events[i].name, name, n)) { *out = events[i].frame; return 1; }
+    return 0;
+}
+/* frame lists for the capture switches: "N" (that frame), "A-B" or "A-B/K" (every K-th), each optionally counted
+ * from an event ("battle+300", "battle+120-900/2"), separated by commas */
+int usf_frame_listed(const char *spec, uint32_t now) {
+    for (const char *p = spec; p && *p;) {
+        uint32_t base = 0;
+        int ok = 1;
+        if (*p >= 'a' && *p <= 'z') {
+            size_t n = strcspn(p, "+,");
+            ok = p[n] == '+' && event_frame(p, n, &base);
+            p += n + (p[n] == '+');
+        }
+        char *e;
+        unsigned long a = strtoul(p, &e, 10), b = a, k = 1;
+        if (*e == '-') b = strtoul(e + 1, &e, 10);
+        if (*e == '/') k = strtoul(e + 1, &e, 10);
+        if (ok && now >= base + a && now <= base + b && (now - base - a) % (k ? k : 1) == 0) return 1;
+        p = strchr(p, ',');
+        if (p) p++;
+    }
+    return 0;
+}
 static uint16_t scripted(uint8_t *lt, uint8_t *rt);
 uint16_t usf_scripted_buttons(void) { uint8_t l = 0, r = 0; return scripted(&l, &r); }
 static uint16_t scripted(uint8_t *lt, uint8_t *rt) {
     const char *sc = usf_env("USF_INPUT");
     if (!sc) return 0;
     uint16_t b = 0;
+    uint32_t now = g_dev.frames;
     for (const char *p = sc; *p;) {
-        unsigned f1 = 0, f2 = 0;
+        unsigned f1 = 0, f2 = 0, every = 0;
         char keys[32] = {0};
-        if (sscanf(p, "%u-%u:%31[^;]", &f1, &f2, keys) == 3 && g_dev.frames >= f1 && g_dev.frames <= f2)
+        uint32_t base = 0;
+        int ok = 1;
+        const char *q = p;
+        if ((*q >= 'a' && *q <= 'z')) {                       /* an event anchor: name+ */
+            size_t n = strcspn(q, "+;");
+            ok = q[n] == '+' && event_frame(q, n, &base);
+            q += n + (q[n] == '+');
+        }
+        int got = sscanf(q, "%u-%u/%u:%31[^;]", &f1, &f2, &every, keys);
+        if (got != 4) { every = 0; got = sscanf(q, "%u-%u:%31[^;]", &f1, &f2, keys) == 3 ? 4 : 0; }
+        f1 += base;
+        f2 += base;
+        if (ok && got == 4 && now >= f1 && now <= f2 && (!every || (now - f1) % every < 6))
             for (char *k = keys; *k; k++)
                 switch (*k) {
                 case 'U': b |= 0x0001; break; case 'D': b |= 0x0002; break; case 'L': b |= 0x0004; break;

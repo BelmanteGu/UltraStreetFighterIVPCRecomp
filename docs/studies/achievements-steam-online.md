@@ -280,6 +280,9 @@ arguments. For callbacks the right slot is 1; for call results slot 0 with real 
 
 ## 3. Online
 
+*Done since (2026-11-28): option (c), LAN / direct IP, between two instances on one PC through a Ranked Match:
+[online-play-2811.md](online-play-2811.md).*
+
 ### 3.1 How USF4 PC plays online
 
 Everything goes through Steam; the game has no LAN mode and no own sockets for matches.

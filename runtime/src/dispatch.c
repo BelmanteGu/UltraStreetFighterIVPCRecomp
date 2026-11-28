@@ -61,7 +61,10 @@ int usf_thunk_call(CPU *c, uint32_t target) {
     Thunk *t = &thunks[(target - THUNK_BASE) / 16u];
     uint32_t a = c->esp + 4u;
     t->calls++;
-    if (usf_log_on)
+    static int filt = -1;                  /* USF_LOG_CALLS=text: log only the calls whose name contains it */
+    static const char *calls;
+    if (filt < 0) { calls = getenv("USF_LOG_CALLS"); filt = calls != NULL; }
+    if (usf_log_on || (filt && strstr(t->label, calls)))
         fprintf(stderr, "[%08x] %s(%08x, %08x, %08x, %08x)\n", R32(c->esp), t->label, R32(a), R32(a + 4), R32(a + 8),
                 R32(a + 12));
     uint32_t r = 0;

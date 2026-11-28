@@ -88,16 +88,24 @@ static int want_shot(void) {
         }
         return 0;
     }
-    const char *l = getenv("USF_SHOT");
-    for (const char *p = l; p && *p;) {
-        if ((uint32_t)strtoul(p, NULL, 10) == g_dev.frames) return 1;
-        p = strchr(p, ',');
-        if (p) p++;
+    return usf_frame_listed(getenv("USF_SHOT"), g_dev.frames);
+}
+/* USF_SCENE_HASH=frames (e.g. "battle+0-1500"): a hash of the screen's middle band (rows 35%..80%: fighters and
+ * stage; not the HUD, whose "YOU" marker and names differ between the two players of an online match) is logged for
+ * each listed frame, "usf: scene <frame> <hash>". Two instances in sync draw the same simulation frame to the same
+ * pixels (same build, same GPU), so the same hashes keep appearing in both logs (tools/net_sync_check.py). */
+static void scene_hash(const uint8_t *bits, int32_t pitch, uint32_t w, uint32_t h) {
+    uint64_t x = 1469598103934665603ull;
+    for (uint32_t y = h * 35 / 100; y < h * 80 / 100; y++) {
+        const uint8_t *s = bits + (size_t)y * (uint32_t)pitch;
+        for (uint32_t i = 0; i < 4 * w; i += 4) x = (x ^ (s[i] | s[i + 1] << 8 | (uint32_t)s[i + 2] << 16)) * 1099511628211ull;
     }
-    return 0;
+    fprintf(stderr, "usf: scene %u %016llx\n", g_dev.frames, (unsigned long long)x);
 }
 static void shot_if_wanted(void *dev, void *chain) {
-    if (!want_shot()) return;
+    int hash = usf_frame_listed(getenv("USF_SCENE_HASH"), g_dev.frames);
+    int file = want_shot();
+    if (!hash && !file) return;
     void *bb = NULL, *sys = NULL;
     if (chain ? (int32_t)dxb_method(chain, 5)(chain, 0, 0, (uint64_t)(uintptr_t)&bb, 0, 0, 0, 0, 0, 0, 0, 0) < 0
               : (int32_t)dxb_method(dev, 18)(dev, 0, 0, 0, (uint64_t)(uintptr_t)&bb, 0, 0, 0, 0, 0, 0, 0) < 0 || !bb)
@@ -110,10 +118,11 @@ static void shot_if_wanted(void *dev, void *chain) {
         (int32_t)dxb_method(dev, 32)(dev, (uint64_t)(uintptr_t)bb, (uint64_t)(uintptr_t)sys, 0, 0, 0, 0, 0, 0, 0, 0, 0) >= 0) {
         struct { int32_t pitch; int32_t pad; uint8_t *bits; } lr;
         if ((int32_t)dxb_method(sys, 13)(sys, (uint64_t)(uintptr_t)&lr, 0, 0x10, 0, 0, 0, 0, 0, 0, 0, 0) >= 0) {
+            if (hash) scene_hash(lr.bits, lr.pitch, w, h);
             char fn[1200];
             const char *dir = getenv("USF_SHOT_DIR");
             snprintf(fn, sizeof fn, "%s/frame_%05u.ppm", dir ? dir : ".", g_dev.frames);
-            FILE *f = fopen(fn, "wb");
+            FILE *f = file ? fopen(fn, "wb") : NULL;
             if (f) {
                 fprintf(f, "P6\n%u %u\n255\n", w, h);
                 uint8_t *row = malloc(3u * w);

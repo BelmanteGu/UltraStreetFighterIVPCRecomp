@@ -3,16 +3,19 @@
  *
  * Why: there is no Steam client on Android, and the port plays offline. The game is still read from the user's own
  * Steam installation. SteamAPI_Init succeeds, the user is "logged on" with a fixed local id, every DLC folder that
- * is installed counts as owned, stats are "received" (the game waits for that callback), and everything that would
- * need the network answers "no" or "not available". Remote Storage (the game's progress and replays) is local files
+ * is installed counts as owned, stats are "received" (the game waits for that callback); lobbies and P2P answer
+ * "nothing" unless online play over our own network is on (net.h). Remote Storage (the game's progress and replays) is local files
  * in <data>/remote/, each written atomically, and every write tells the export for other apps (ach_export.c).
  * Callbacks are queued (steam_post_callback) and delivered by SteamAPI_RunCallbacks through CCallbackBase's
  * Run(void *), which is vtable slot 1 (MSVC puts the overloads in reverse order: slot 0 is Run(p, bIOFailure,
- * hCall)). Achievements: steam_stats.c (ISteamUserStats011).
- * What it does not do: online play, leaderboards, a real Steam cloud. Unknown methods are logged once with their
- * index (methods pop what their caller pushed).
+ * hCall), used for call results). Achievements: steam_stats.c (ISteamUserStats011); user, friends, utils:
+ * steam_user.c; online play over our own network (net.h): steam_matchmaking.c and steam_networking.c.
+ * Interfaces from a SteamMethod table (steam_interface) pop the exact argument count of each named method; unknown
+ * slots, and the interfaces still built here from plain tables, pop what their call site pushed.
+ * What it does not do: a real Steam cloud or Steam itself. Unknown methods are logged once ("NOT IMPLEMENTED").
  */
 #include <dirent.h>
+#include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -20,19 +23,33 @@
 #include <unistd.h>
 
 #include "ach.h"
+#include "net.h"
 #include "steam.h"
 
 #define APP_ID STEAM_APP_ID
 
-static uint32_t o_user, o_friends, o_utils, o_apps, o_storage, o_mm, o_net, o_client;
+static uint32_t o_apps, o_storage, o_client;
 
-/* ---- callbacks ---- */
+/* ---- callbacks and call results ----
+ * A callback goes to every CCallback registered for its id, through Run(void *) (slot 1). A call result
+ * (SteamAPICall_t, from CreateLobby / JoinLobby / RequestLobbyList...) goes to the CCallResult registered for its handle
+ * through Run(void *, bool bIOFailure, SteamAPICall_t) (slot 0), and to the CCallbacks of its id too, as Steam does.
+ * Results are also kept for ISteamUtils::GetAPICallResult. Posting may happen on any thread (the lock); delivery is on
+ * the thread that calls SteamAPI_RunCallbacks. */
 typedef struct { uint32_t obj; int id; } Cb;
 static Cb cbs[256];
 static int ncbs;
-typedef struct { int id; uint32_t data; } Pending;
-static Pending pend[64];
+typedef struct { uint32_t obj; uint64_t call; } CallReg;
+static CallReg regs[64];
+static int nregs;
+typedef struct { int id; uint32_t data; uint64_t call; uint32_t size; int age; } Pending;
+static Pending pend[128];
 static int npend;
+typedef struct { uint64_t call; int id; uint32_t size; uint8_t data[64]; } Done;
+static Done done[32];
+static int ndone;
+static uint64_t next_call = 0x5500000000000001ull;
+static pthread_mutex_t cb_mu = PTHREAD_MUTEX_INITIALIZER;
 
 uint32_t x_SteamAPI_RegisterCallback(CPU *c, uint32_t a) {
     (void)c;
@@ -45,12 +62,66 @@ uint32_t x_SteamAPI_UnregisterCallback(CPU *c, uint32_t a) {
     for (int i = 0; i < ncbs; i++) if (cbs[i].obj == ARG(0)) cbs[i] = cbs[--ncbs];
     return 0;
 }
-uint32_t x_SteamAPI_RegisterCallResult(CPU *c, uint32_t a) { (void)c; (void)a; return 0; }
-uint32_t x_SteamAPI_UnregisterCallResult(CPU *c, uint32_t a) { (void)c; (void)a; return 0; }
+uint32_t x_SteamAPI_RegisterCallResult(CPU *c, uint32_t a) {    /* (CCallbackBase *, SteamAPICall_t) */
+    (void)c;
+    uint64_t h = ARG(1) | (uint64_t)ARG(2) << 32;
+    pthread_mutex_lock(&cb_mu);
+    if (nregs < 64) regs[nregs++] = (CallReg){ARG(0), h};
+    pthread_mutex_unlock(&cb_mu);
+    net_log("RegisterCallResult %08x call %llx\n", ARG(0), (unsigned long long)h);
+    return 0;
+}
+uint32_t x_SteamAPI_UnregisterCallResult(CPU *c, uint32_t a) {
+    (void)c;
+    uint64_t h = ARG(1) | (uint64_t)ARG(2) << 32;
+    pthread_mutex_lock(&cb_mu);
+    for (int i = 0; i < nregs; i++) if (regs[i].obj == ARG(0) && regs[i].call == h) regs[i--] = regs[--nregs];
+    pthread_mutex_unlock(&cb_mu);
+    return 0;
+}
 
 void steam_post_callback(int id, uint32_t data) {
-    if (npend < 64) pend[npend++] = (Pending){id, data};
+    pthread_mutex_lock(&cb_mu);
+    if (npend < 128) pend[npend++] = (Pending){id, data, 0, gsize(data), 0};
     else gfree(data);
+    pthread_mutex_unlock(&cb_mu);
+}
+void steam_post(int id, const void *data, uint32_t size) {
+    uint32_t p = gcalloc(size < 4 ? 4 : size);
+    memcpy(HOST(p), data, size);
+    steam_post_callback(id, p);
+}
+uint64_t steam_call_new(void) {
+    pthread_mutex_lock(&cb_mu);
+    uint64_t h = next_call++;
+    pthread_mutex_unlock(&cb_mu);
+    return h;
+}
+void steam_call_done(uint64_t call, int id, const void *data, uint32_t size) {
+    uint32_t p = gcalloc(size < 4 ? 4 : size);
+    memcpy(HOST(p), data, size);
+    pthread_mutex_lock(&cb_mu);
+    if (npend < 128) pend[npend++] = (Pending){id, p, call, size, 0};
+    else gfree(p);
+    Done *d = &done[ndone < 32 ? ndone++ : (int)(call % 32)];
+    d->call = call;
+    d->id = id;
+    d->size = size < 64 ? size : 64;
+    memcpy(d->data, data, d->size);
+    pthread_mutex_unlock(&cb_mu);
+    net_log("call %llx done: callback %d, %u bytes\n", (unsigned long long)call, id, size);
+}
+int steam_call_result(uint64_t call, int *id, void *out, uint32_t cap) {
+    int ok = 0;
+    pthread_mutex_lock(&cb_mu);
+    for (int i = 0; i < ndone; i++)
+        if (done[i].call == call) {
+            ok = 1;
+            if (id) *id = done[i].id;
+            if (out) memcpy(out, done[i].data, cap < done[i].size ? cap : done[i].size);
+        }
+    pthread_mutex_unlock(&cb_mu);
+    return ok;
 }
 uint32_t steam_callback_obj(int id) {
     for (int i = 0; i < ncbs; i++) if (cbs[i].id == id) return cbs[i].obj;
@@ -59,18 +130,40 @@ uint32_t steam_callback_obj(int id) {
 
 uint32_t x_SteamAPI_RunCallbacks(CPU *c, uint32_t a) {
     (void)a;
+    steam_mm_tick(c);                                          /* network events become callbacks first */
+    pthread_mutex_lock(&cb_mu);
     int n = npend;
-    npend = 0;
-    Pending local[64];
+    Pending local[128];
     memcpy(local, pend, sizeof(Pending) * (size_t)n);
-    for (int k = 0; k < n; k++)
-        for (int i = 0; i < ncbs; i++)
-            if (cbs[i].id == local[k].id) {
-                uint32_t vt = R32(cbs[i].obj);
-                usf_log("Steam callback %d -> %08x\n", local[k].id, cbs[i].obj);
-                guest_thiscall(c, cbs[i].obj, R32(vt + 4), 1, local[k].data);   /* CCallbackBase::Run(void *) */
+    npend = 0;
+    pthread_mutex_unlock(&cb_mu);
+    for (int k = 0; k < n; k++) {
+        Pending *p = &local[k];
+        if (p->call) {                                         /* the CCallResult waiting for this handle */
+            uint32_t obj = 0;
+            pthread_mutex_lock(&cb_mu);
+            for (int i = 0; i < nregs; i++)
+                if (regs[i].call == p->call) { obj = regs[i].obj; regs[i] = regs[--nregs]; break; }
+            pthread_mutex_unlock(&cb_mu);
+            if (!obj && ++p->age < 300) {                      /* not registered yet: keep it a few seconds */
+                pthread_mutex_lock(&cb_mu);
+                if (npend < 128) { pend[npend++] = *p; p->data = 0; }
+                pthread_mutex_unlock(&cb_mu);
+                continue;
             }
-    for (int k = 0; k < n; k++) gfree(local[k].data);
+            if (obj) {
+                net_log("call result %d (call %llx) -> %08x\n", p->id, (unsigned long long)p->call, obj);
+                guest_thiscall(c, obj, R32(R32(obj)), 4, p->data, 0u, (uint32_t)p->call, (uint32_t)(p->call >> 32));
+            }
+        }
+        for (int i = 0; i < ncbs; i++)
+                if (cbs[i].id == p->id) {
+                    uint32_t vt = R32(cbs[i].obj);
+                    usf_log("Steam callback %d -> %08x\n", p->id, cbs[i].obj);
+                    guest_thiscall(c, cbs[i].obj, R32(vt + 4), 1, p->data);   /* CCallbackBase::Run(void *) */
+                }
+        if (p->data) gfree(p->data);
+    }
     steam_stats_tick(c);
     return 0;
 }
@@ -89,29 +182,14 @@ static uint32_t ret0(CPU *c, uint32_t a) { (void)c; (void)a; return 0; }
 static uint32_t ret1(CPU *c, uint32_t a) { (void)c; (void)a; return 1; }
 
 
-static uint32_t user_GetSteamID(CPU *c, uint32_t a) {      /* returns CSteamID by hidden pointer (first argument) */
-    (void)c;
-    W32(ARG(0), STEAM_ID_LO);
-    W32(ARG(0) + 4, STEAM_ID_HI);
-    return ARG(0);
-}
-
-static uint32_t str_player, str_english, str_dir;
+static uint32_t str_english;
 static uint32_t guest_str(uint32_t *slot, const char *s) {
     if (!*slot) { *slot = gmalloc((uint32_t)strlen(s) + 1); memcpy(HOST(*slot), s, strlen(s) + 1); }
     return *slot;
 }
-static uint32_t friends_GetPersonaName(CPU *c, uint32_t a) { (void)c; (void)a; return guest_str(&str_player, "Player"); }
 static uint32_t apps_GetCurrentGameLanguage(CPU *c, uint32_t a) { (void)c; (void)a; return guest_str(&str_english, "english"); }
-static uint32_t utils_GetAppID(CPU *c, uint32_t a) { (void)c; (void)a; return APP_ID; }
-static uint32_t utils_GetIPCountry(CPU *c, uint32_t a) { (void)c; (void)a; return guest_str(&str_dir, "US"); }
 
 #define NSLOTS 96
-static HleFn t_user[NSLOTS] = {[1] = ret1, [2] = user_GetSteamID};                 /* BLoggedOn, GetSteamID */
-static HleFn t_friends[NSLOTS] = {[0] = friends_GetPersonaName};
-static uint32_t utils_GetServerRealTime(CPU *c, uint32_t a) { (void)c; (void)a; return (uint32_t)time(NULL); }
-static HleFn t_utils[NSLOTS] = {[3] = utils_GetServerRealTime, [4] = utils_GetIPCountry, [9] = utils_GetAppID};
-
 /* ---- ISteamRemoteStorage012 as local files (~/.local/share/usfiv-pc/remote/<name>) ---- */
 static void rs_path(uint32_t name, char *out, size_t n) {
     char nm[256];
@@ -232,20 +310,22 @@ static uint32_t get(uint32_t *slot, const char *name, HleFn *t) {
 }
 uint32_t steam_interface(uint32_t *obj, const char *iface, const SteamMethod *m, int n) {
     if (*obj) return *obj;
-    static HleFn t[NSLOTS];                                    /* obj_new copies the table into thunks */
-    memset(t, 0, sizeof t);
-    for (int i = 0; i < n; i++)
-        if (m[i].slot >= 0 && m[i].slot < NSLOTS) {
-            t[m[i].slot] = m[i].fn;
-            usf_log("Steam %s::%d = %s%s\n", iface, m[i].slot, m[i].name, m[i].fn ? "" : " (returns 0)");
-        }
-    return *obj = obj_new(iface, NSLOTS, t, 16);
+    uint32_t vt = gcalloc(4u * NSLOTS);
+    for (int slot = 0; slot < NSLOTS; slot++) {
+        const SteamMethod *k = NULL;
+        for (int i = 0; i < n; i++) if (m[i].slot == slot) k = &m[i];
+        char label[64];
+        if (k) snprintf(label, sizeof label, "%s::%s", iface, k->name);
+        else snprintf(label, sizeof label, "%s::%d", iface, slot);
+        int exact = k && k->nargs >= 0;
+        W32(vt + 4u * (uint32_t)slot, usf_thunk_fn(label, k ? k->fn : NULL, exact ? k->nargs : 0,
+                                                   exact ? CONV_STDCALL : CONV_CALLSITE));
+        if (k) usf_log("Steam %s::%d = %s%s\n", iface, slot, k->name, k->fn ? "" : " (returns 0)");
+    }
+    *obj = gcalloc(16);
+    W32(*obj, vt);
+    return *obj;
 }
-uint32_t x_SteamUser(CPU *c, uint32_t a) { (void)c; (void)a; return get(&o_user, "ISteamUser017", t_user); }
-uint32_t x_SteamFriends(CPU *c, uint32_t a) { (void)c; (void)a; return get(&o_friends, "ISteamFriends014", t_friends); }
-uint32_t x_SteamUtils(CPU *c, uint32_t a) { (void)c; (void)a; return get(&o_utils, "ISteamUtils006", t_utils); }
 uint32_t x_SteamApps(CPU *c, uint32_t a) { (void)c; (void)a; return get(&o_apps, "ISteamApps006", t_apps); }
 uint32_t x_SteamRemoteStorage(CPU *c, uint32_t a) { (void)c; (void)a; return get(&o_storage, "ISteamRemoteStorage012", t_storage); }
-uint32_t x_SteamMatchmaking(CPU *c, uint32_t a) { (void)c; (void)a; return get(&o_mm, "ISteamMatchmaking009", t_none); }
-uint32_t x_SteamNetworking(CPU *c, uint32_t a) { (void)c; (void)a; return get(&o_net, "ISteamNetworking005", t_none); }
 uint32_t x_SteamClient(CPU *c, uint32_t a) { (void)c; (void)a; return get(&o_client, "ISteamClient012", t_none); }

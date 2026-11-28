@@ -66,7 +66,9 @@ All read the game in place and write nothing into it. `private/` (gitignored) ho
 | [tools/lift/build_check.sh](tools/lift/build_check.sh) | Compiles all lifted C for x86-64 and arm64 and counts errors |
 | [tools/funcs/callsites.py](tools/funcs/callsites.py) | Argument bytes pushed at every indirect call site (for the runtime's objects) |
 | [tools/difftest/difftest.py](tools/difftest/difftest.py) | Differential test: original x86 (native, 32-bit) vs lifted C, same inputs |
-| [runtime/build.sh](runtime/build.sh) | Builds the PC executable `private/build/usfiv` (runtime + lifted code) |
+| [runtime/build.sh](runtime/build.sh) | Builds the PC executable `private/build/usfiv` (runtime + lifted code); `JOBS=n` (default 4) parallel compiles, `OUT=dir` another output folder |
+| [tools/net_pair_test.sh](tools/net_pair_test.sh) | Online test: two instances play a Ranked Match over our network, headless, 58 s; shots and the sync check |
+| [tools/net_sync_check.py](tools/net_sync_check.py) | Compares two instances' scene hashes from one online match (desync check) |
 | [tools/play_test.sh](tools/play_test.sh) | Unattended run with a scripted pad, screenshots and a contact sheet (`private/play/`) |
 | [tools/stage_sweep.sh](tools/stage_sweep.sh) | Every stage in CPU vs CPU, one run each, with screenshots (`private/sweep/`) |
 | [tools/stage_gallery.py](tools/stage_gallery.py) | The stage gallery for `docs/` from a sweep |
@@ -146,6 +148,29 @@ through SDL3.
 | `USF_ACH_SCHEMA=file` | read the achievements' names only from this Steam schema file (a missing file = the ids as names) |
 | `USF_ACH_TEST=ACH_ID_X,ACH_ID_Y` | unlock these through the game's own unlock, `USF_ACH_TEST_MS` (default 4000) ms after the stats arrived (tests) |
 | `USF_ACH_RESET=1` | start with no achievement unlocked (tests) |
+| `USF_NET=1` | online play over our own network (also on when `USF_NET_ID` or `USF_NET_PEER` is set); off (default): lobbies and P2P answer nothing, as before |
+| `USF_NET_ID=n` | this player's id (the CSteamID's account number; default: a random one kept in `<data>/net_id.txt`) |
+| `USF_NET_NAME=name` | this player's name in lobbies (default `Player <id>`) |
+| `USF_NET_PORT=n` | our UDP port (default: the first free one of 47610..47625) |
+| `USF_NET_PEER=host[:port],...` | where else to look for lobbies (another machine, a forwarded port, a VPN address); searches also go to the local ports and, unless `USF_NET_LAN=0`, to the LAN broadcast |
+| `USF_NET_LOG=1` | log lobby and session calls (`2`: and every P2P packet in hex); the per-channel packets/s line is always on during a match |
+| `USF_LOG_CALLS=text` | log only the Windows / Steam calls whose name contains `text` (e.g. `ISteamMatchmaking`) |
+| `USF_INPUT="joined+90-96:A;1000-1600/40:S"` | scripted pad ranges may repeat (`/40`) and count from a runtime event: `lobby`, `joined`, `entered`, `battle` |
+| `USF_TIMESCALE=2` `USF_TIMESCALE_UNTIL=event` | tests: the game's clocks run that much faster until the event (menus reached sooner), then normally |
+| `USF_SCENE_HASH=battle+0-1500` | log a hash of the screen's middle band for those frames (`tools/net_sync_check.py`); `USF_SHOT` also takes `battle+600` |
+
+### Online play (our own network, between copies of this port)
+
+Each player runs the port from their own Steam install; nothing talks to Steam. On one machine or a LAN:
+
+```sh
+USF_NET=1 USF_NET_NAME=Ana private/build/usfiv           # PC 1: Multiplayer Battle -> Ranked Match -> Create Match
+USF_NET_NAME=Bia USF_NET_PEER=192.168.0.10 private/build/usfiv   # PC 2: ... -> Quick Match (USF_NET_PEER optional on a LAN)
+```
+
+The game asks for its benchmark (main menu, Benchmark) once before multiplayer. Two instances on one PC need their
+own data folders (`USF_DATA`). Over the Internet only with a forwarded UDP port or a VPN. Details and limits:
+[studies/online-play-2811.md](studies/online-play-2811.md).
 
 ### Achievements and the export for other apps
 

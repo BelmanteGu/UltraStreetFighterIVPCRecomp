@@ -12,7 +12,8 @@
  * Test switches: USF_ACH_TEST=ACH_ID_X[,ACH_ID_Y] unlocks them USF_ACH_TEST_MS (default 4000) ms after the stats
  * arrived, by calling the game's own unlock (0x409600) on its engine, so the path is the game's: SetAchievement,
  * StoreStats, the callbacks. USF_ACH_RESET=1 starts from an empty store.
- * What it does not do: numeric stats (the game uses none), leaderboards, progress callbacks (the game has none), or
+ * Leaderboards: steam_leaderboards.c (empty boards, through the same table).
+ * What it does not do: numeric stats (the game uses none), progress callbacks (the game has none), or
  * talk to a real Steam.
  */
 #include <errno.h>
@@ -268,16 +269,25 @@ static uint32_t m_GetAchievementDisplayAttribute(CPU *c, uint32_t a) {   /* (nam
 }
 
 static const SteamMethod k_stats[] = {
-    {0, "RequestCurrentStats", m_RequestCurrentStats},
-    {1, "GetStat(float)", m_GetStat}, {2, "GetStat(int)", m_GetStat},
-    {3, "SetStat(float)", NULL}, {4, "SetStat(int)", NULL},
-    {6, "GetAchievement", m_GetAchievement},
-    {7, "SetAchievement", m_SetAchievement},
-    {8, "ClearAchievement", m_ClearAchievement},
-    {9, "GetAchievementAndUnlockTime", m_GetAchievementAndUnlockTime},
-    {10, "StoreStats", m_StoreStats},
-    {11, "GetAchievementIcon", NULL},                    /* 0: no image handle (the game never asks) */
-    {12, "GetAchievementDisplayAttribute", m_GetAchievementDisplayAttribute},
+    {0, "RequestCurrentStats", m_RequestCurrentStats, 0},
+    {1, "GetStat(float)", m_GetStat, 2}, {2, "GetStat(int)", m_GetStat, 2},
+    {3, "SetStat(float)", NULL, 2}, {4, "SetStat(int)", NULL, 2},
+    {6, "GetAchievement", m_GetAchievement, 2},
+    {7, "SetAchievement", m_SetAchievement, 1},
+    {8, "ClearAchievement", m_ClearAchievement, 1},
+    {9, "GetAchievementAndUnlockTime", m_GetAchievementAndUnlockTime, 3},
+    {10, "StoreStats", m_StoreStats, 0},
+    {11, "GetAchievementIcon", NULL, 1},                    /* 0: no image handle (the game never asks) */
+    {12, "GetAchievementDisplayAttribute", m_GetAchievementDisplayAttribute, 2},
+    {22, "FindOrCreateLeaderboard", lb_FindOrCreateLeaderboard, 3},       /* steam_leaderboards.c */
+    {23, "FindLeaderboard", lb_FindLeaderboard, 1},
+    {24, "GetLeaderboardName", lb_GetLeaderboardName, 2},
+    {25, "GetLeaderboardEntryCount", lb_GetLeaderboardEntryCount, 2},
+    {28, "DownloadLeaderboardEntries", lb_Download, 5},
+    {29, "DownloadLeaderboardEntriesForUsers", lb_Download, 4},
+    {30, "GetDownloadedLeaderboardEntry", lb_GetDownloadedLeaderboardEntry, 6},
+    {31, "UploadLeaderboardScore", lb_UploadLeaderboardScore, 6},
+    {32, "AttachLeaderboardUGC", lb_AttachLeaderboardUGC, 4},
 };
 uint32_t x_SteamUserStats(CPU *c, uint32_t a) {
     (void)c; (void)a;

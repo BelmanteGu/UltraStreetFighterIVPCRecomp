@@ -7,6 +7,7 @@
  * What it does not do: real locale data (GetLocaleInfo returns a few fixed fields), or more than one heap
  * (every HeapCreate handle allocates from the same guest heap).
  */
+#include <pthread.h>
 #include <sched.h>
 #include <string.h>
 #include <sys/time.h>
@@ -298,11 +299,41 @@ static uint64_t filetime_now(void) {
     return (uint64_t)ts.tv_sec * 10000000ull + (uint64_t)ts.tv_nsec / 100ull + 116444736000000000ull;
 }
 uint32_t k32_GetSystemTimeAsFileTime(CPU *c, uint32_t a) { (void)c; W64(ARG(0), filetime_now()); return 0; }
-uint32_t k32_GetTickCount(CPU *c, uint32_t a) {
-    (void)c; (void)a;
+/* The game's clocks (GetTickCount, timeGetTime, QueryPerformanceCounter) and Sleep, through one monotonic clock.
+ * Test switch: USF_TIMESCALE=k runs that clock k times faster (menus at k x 60 frames per second when the machine
+ * keeps up) until the scripted-input event USF_TIMESCALE_UNTIL (hle_xinput.c, e.g. "joined") has happened, then at
+ * normal speed from where it was (it never jumps back). For unattended tests that must reach a scene within a time
+ * limit; the scenes being tested run at normal speed. */
+int usf_input_event_seen(const char *name);
+static uint64_t game_ns(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
-    return (uint32_t)(ts.tv_sec * 1000ull + (uint64_t)ts.tv_nsec / 1000000ull);
+    uint64_t real = (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec;
+    static double scale = -1;
+    static uint64_t real0, game0;
+    static int done;
+    static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
+    if (scale < 0) {
+        pthread_mutex_lock(&mu);
+        if (scale < 0) { const char *e = getenv("USF_TIMESCALE"); real0 = game0 = real; scale = e ? atof(e) : 1.0; }
+        pthread_mutex_unlock(&mu);
+    }
+    if (scale == 1.0 || done) return real - real0 + game0;
+    pthread_mutex_lock(&mu);
+    uint64_t g = game0 + (uint64_t)((double)(real - real0) * scale);
+    const char *until = getenv("USF_TIMESCALE_UNTIL");
+    if (!done && until && usf_input_event_seen(until)) {       /* from now on: normal speed, continuing */
+        done = 1;
+        game0 = g;
+        real0 = real;
+        fprintf(stderr, "usf: USF_TIMESCALE ends at \"%s\"\n", until);
+    }
+    pthread_mutex_unlock(&mu);
+    return done ? real - real0 + game0 : g;
+}
+uint32_t k32_GetTickCount(CPU *c, uint32_t a) {
+    (void)c; (void)a;
+    return (uint32_t)(game_ns() / 1000000ull);
 }
 uint32_t x_timeGetTime(CPU *c, uint32_t a) { return k32_GetTickCount(c, a); }
 uint32_t x_timeBeginPeriod(CPU *c, uint32_t a) { (void)c; (void)a; return 0; }
@@ -310,9 +341,7 @@ uint32_t x_timeEndPeriod(CPU *c, uint32_t a) { (void)c; (void)a; return 0; }
 uint32_t k32_QueryPerformanceFrequency(CPU *c, uint32_t a) { (void)c; W64(ARG(0), 10000000ull); return 1; }
 uint32_t k32_QueryPerformanceCounter(CPU *c, uint32_t a) {
     (void)c;
-    struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    W64(ARG(0), (uint64_t)ts.tv_sec * 10000000ull + (uint64_t)ts.tv_nsec / 100ull);
+    W64(ARG(0), game_ns() / 100ull);
     return 1;
 }
 

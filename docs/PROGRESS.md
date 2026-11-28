@@ -3,6 +3,40 @@
 Dated entries, newest first. Each entry says what was done, what was verified (and where) and links its study and
 screenshots.
 
+## 2026-11-28: online play between two instances of the port (Ranked Match, over our own UDP network)
+
+![Both instances: the Ranked Match lobby, the VS screen, the fight](media/m18-online-two-instances.jpg)
+
+Study: [online-play-2811.md](studies/online-play-2811.md) (part 3 of
+[achievements-steam-online.md](studies/achievements-steam-online.md), option (c), LAN / direct IP).
+
+- **Transport** (`runtime/src/net_udp.c`): one UDP socket (47610..47625 or `USF_NET_PORT`), a receive thread, a
+  small reliable layer (ordered, acknowledged, resent every 40 ms), searches to `USF_NET_PEER`, the other local ports
+  and the LAN broadcast. Player id / name `USF_NET_ID` / `USF_NET_NAME`. Off unless `USF_NET=1` (or an id / peer).
+- **`ISteamMatchmaking009`** (`steam_matchmaking.c`, `steam_lobbies.c`): lobbies owned by the creating process, the
+  whole state sent to the members on each change, searches with the game's filters (invisible lobbies included, as
+  in Steam), join / leave / data / member data / chat, callbacks 505 / 506 / 507 and call results 504 / 510 / 513.
+- **`ISteamNetworking005`** (`steam_networking.c`): P2P packets on the game's channels (1001 game, 1002 keep-alive,
+  1003 QoS), reliable types through the reliable layer, `P2PSessionRequest_t`, a packets/s line per channel.
+- **Call results** at last (`hle_steam.c`): `RegisterCallResult`, delivery through `CCallResult::Run(p, failed,
+  hCall)`; the interfaces are built with **exact argument counts per method**: the call-site table misses the
+  `sub esp, 8` copies of `CSteamID` arguments, which corrupted the caller's registers (a crash on a lobby id made of
+  text). `ISteamUser` / `ISteamFriends` / `ISteamUtils` moved to `steam_user.c` (`IsUserInSource` is Friends slot
+  20, names from the lobbies, voice "no data", polled call results); leaderboards answer (`steam_leaderboards.c`).
+- **Test tools:** event-relative and repeating `USF_INPUT` ranges (`joined+90-96:A`, `1000-1600/40:S`),
+  `USF_TIMESCALE` / `USF_TIMESCALE_UNTIL`, `USF_SCENE_HASH`, event-relative `USF_SHOT`, `USF_LOG_CALLS`;
+  `tools/net_pair_test.sh`, `tools/net_sync_check.py`; `runtime/build.sh` takes `JOBS` (default 4) and `OUT`.
+
+Verified on Linux (2026-11-28, two instances at once, headless, muted, `nice -n 19`, 58 s each, own data folders,
+ids 1 / 2): instance 1 creates a Ranked Match, instance 2 finds it with Quick Match (QoS ping on channel 1003),
+joins, both READY, character select, VS screen, intros and the fight; in the fight channel 1001 carries 117-125
+packets/s each way (~2.1 KB/s). The screens' middle band hashes the same on both sides up to the last frame of
+every run (t12: 307 of 1150 fight frames have a twin, the last one 2 frames before the end; a desync cannot heal, so
+the simulations agreed for the whole 19 s). The menus ran at 2x until the match's input stream started, so the
+fight fits in 58 s; earlier runs at normal speed reached the intros. Not verified: two machines, a whole match,
+Android (the native library builds and links). During the last run the laptop's NVIDIA GPU fell off the bus
+(kernel Xid 79, a hardware / power event; it needs a reboot); no runs after it.
+
 ## 2026-11-28: achievements that work, a toast, and the export for Stationz
 
 ![The toast, drawn with the built-in font (the run had no Steam schema: the name is the id made readable)](media/m17-achievement-toast.png)

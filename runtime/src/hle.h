@@ -92,6 +92,11 @@ uint32_t callsite_args(uint32_t ret);                         /* argument bytes 
 uint32_t guest_call(CPU *c, uint32_t addr, int conv, int n, ...);
 uint32_t guest_thiscall(CPU *c, uint32_t obj, uint32_t addr, int n, ...);   /* ecx = obj, callee pops */
 
+/* Scripted input (hle_xinput.c): a named event USF_INPUT ranges can count from ("joined+90-96:A") */
+void usf_input_event(const char *name);
+uint32_t usf_frame(void);                                     /* frames presented so far (logs, scripts) */
+int usf_frame_listed(const char *spec, uint32_t frame);       /* "300,battle+60-900/2": is the frame listed */
+
 /* Threads (process.c) */
 void thread_init_main(CPU *c, uint32_t stack_size);
 CPU *cpu_alloc(void);
