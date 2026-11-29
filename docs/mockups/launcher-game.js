@@ -198,11 +198,13 @@ $("s-title").addEventListener("drop", async e => {
   const all = await readDir(en, 0), pre = en.fullPath + "/";
   judge(all.map(p => p.startsWith(pre) ? p.slice(pre.length) : p), en.name);
 });
-function status(s, ok) { $("t-status").innerHTML = s ? `<span class="${ok ? "ok" : ""}">${s}</span>` : ""; }
+/* the title screen's status line; "ok": a capsule like the import box's button (a green check, the words, the folder) */
+function status(s, ok, sub) {
+  $("t-status").innerHTML = !s ? "" : ok ? `<span class="ok"><span class="b ba">✓</span>${s}${sub ? `<i>${sub}</i>` : ""}</span>` : `<span>${s}</span>`; }
 function titleState() {
   const need = !gameOk();
   $("s-title").classList.toggle("need", need);
   if (need) status(game ? t("bad") : "");
-  else status((game.ultra ? t("ready") : t("noultra")) + " · " + esc(game.name), true);
+  else status(game.ultra ? t("ready") : t("noultra"), true, esc(game.name));
 }
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
