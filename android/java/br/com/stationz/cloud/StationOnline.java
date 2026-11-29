@@ -64,7 +64,9 @@ public final class StationOnline {
      * sala. Pergunta a cada versão do app instalada (a da loja e a de teste) e fica com a que está numa sala.
      */
     public static Room room(Context context) {
-        for (String a : StationCloud.AUTHORITIES) {
+        for (int i = 0; i < StationCloud.AUTHORITIES.length; i++) {
+            String a = StationCloud.AUTHORITIES[i];
+            if (!StationCloud.trusted(context, a, StationCloud.PACKAGES[i])) continue;
             ContentProviderClient c = context.getContentResolver().acquireUnstableContentProviderClient(a);
             if (c == null) continue;
             try {

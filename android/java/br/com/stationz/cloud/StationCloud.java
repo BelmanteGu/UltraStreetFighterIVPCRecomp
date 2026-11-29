@@ -72,13 +72,65 @@ public final class StationCloud {
         }
     }
 
-    /** Conecta ao app, ou null se ele não estiver instalado. */
+    /** Pacote dono de cada autoridade em AUTHORITIES (mesma ordem). */
+    static final String[] PACKAGES = {"com.stationz", "com.stationz.testeoff"};
+
+    /**
+     * SHA-256 dos certificados do Station-Z: o da versão oficial (CN=Station-Z) e o da versão de teste. Um app que
+     * declare a mesma autoridade sem ser o Station-Z (num celular sem o Station-Z) não recebe save, conquistas nem
+     * entrega zip ao jogo. Trocou a chave do Station-Z? Acrescente a nova aqui antes (e mantenha a antiga).
+     */
+    static final String[] TRUSTED_CERTS = {
+        "95a844658881382b51219a345e757c24842b83d408c1bdba802436d36cdac420",
+        "28c9f31d0f8df94bbfbab11fa1852f78ba7e17e021d8d7567a56bd07bab05596",
+    };
+
+    /**
+     * A sessão do Station-Z que respondeu: a autoridade (oficial ou teste) e o `session` do `hello` (muda a cada login;
+     * vazio num Station-Z antigo ou sem login). Serve de chave para lembrar o que já foi entregue.
+     */
+    static String session(Conn c, Bundle hello) {
+        return c.authority + ":" + (hello == null ? "" : hello.getString("session", ""));
+    }
+
+    /** Conecta ao app, ou null se ele não estiver instalado (ou se quem responde não for o Station-Z). */
     static Conn connect(Context context) {
-        for (String a : AUTHORITIES) {
+        for (int i = 0; i < AUTHORITIES.length; i++) {
+            String a = AUTHORITIES[i];
+            if (!trusted(context, a, PACKAGES[i])) continue;
             ContentProviderClient c = context.getContentResolver().acquireUnstableContentProviderClient(a);
             if (c != null) return new Conn(c, a);
         }
         return null;
+    }
+
+    /** Se a autoridade [authority] pertence ao pacote [pkg] e ele é assinado com um certificado do Station-Z. */
+    @SuppressWarnings("deprecation")
+    static boolean trusted(Context context, String authority, String pkg) {
+        try {
+            android.content.pm.PackageManager pm = context.getPackageManager();
+            android.content.pm.ProviderInfo pi = pm.resolveContentProvider(authority, 0);
+            if (pi == null || !pkg.equals(pi.packageName)) return false;
+            android.content.pm.Signature[] sigs;
+            if (android.os.Build.VERSION.SDK_INT >= 28) {
+                android.content.pm.SigningInfo si =
+                    pm.getPackageInfo(pkg, android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES).signingInfo;
+                if (si == null || si.hasMultipleSigners()) return false;
+                sigs = si.getSigningCertificateHistory();
+            } else {
+                sigs = pm.getPackageInfo(pkg, android.content.pm.PackageManager.GET_SIGNATURES).signatures;
+            }
+            if (sigs == null || sigs.length == 0) return false;
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+            for (android.content.pm.Signature s : sigs) {
+                StringBuilder hex = new StringBuilder();
+                for (byte b : md.digest(s.toByteArray())) hex.append(String.format("%02x", b));
+                for (String ok : TRUSTED_CERTS) if (ok.contentEquals(hex)) return true;
+            }
+        } catch (Exception e) {
+            Log.i(TAG, "Station-Z não conferido (" + authority + "): " + e.getMessage());
+        }
+        return false;
     }
 
     /**
@@ -121,7 +173,7 @@ public final class StationCloud {
                 Bundle args = new Bundle();
                 args.putString("hash", hash);
                 c.call("restored", args);
-                prefs(context).edit().putString("pushed", hash).apply();
+                prefs(context).edit().putString("pushed@" + session(c, c.call("hello", new Bundle())), hash).apply();
             }
             return true;
         } catch (Exception e) {
@@ -140,20 +192,23 @@ public final class StationCloud {
         try (Conn c = connect(context)) {
             if (c == null) return;
             SharedPreferences p = prefs(context);
+            Bundle hello = c.call("hello", new Bundle());
+            // O que já foi entregue é lembrado por sessão (qual Station-Z e qual login): trocar de conta, reinstalar o
+            // Station-Z ou passar da versão de teste para a oficial entrega tudo de novo.
+            String session = session(c, hello);
             String ach = folders.achievementsJson();
             String achHash = ach == null ? null : SaveFolders.hex(SaveFolders.sha256().digest(ach.getBytes("UTF-8")));
-            if (achHash != null && !achHash.equals(p.getString("ach", null))) {
+            if (achHash != null && !achHash.equals(p.getString("ach@" + session, null))) {
                 Bundle args = new Bundle();
                 args.putString("json", ach);
                 c.call("achievements", args);
                 sendIcons(c, folders);
-                p.edit().putString("ach", achHash).apply();
+                p.edit().putString("ach@" + session, achHash).apply();
             }
             // Sem login ou sem plano o save fica só no celular: nem monta o zip.
-            Bundle hello = c.call("hello", new Bundle());
             if (hello == null || !hello.getBoolean("logged") || !hello.getBoolean("can_sync")) return;
             String hash = folders.contentHash();
-            if (hash == null || hash.equals(p.getString("pushed", null))) return;
+            if (hash == null || hash.equals(p.getString("pushed@" + session, null))) return;
             ParcelFileDescriptor pfd = c.open("upload", "w");
             if (pfd == null) return;
             try (OutputStream out = new FileOutputStream(pfd.getFileDescriptor())) {
@@ -165,7 +220,7 @@ public final class StationCloud {
             args.putString("hash", hash);
             args.putLong("modified", folders.lastModified());
             Bundle res = c.call("commit", args);
-            if (res != null && res.getBoolean("queued", false)) p.edit().putString("pushed", hash).apply();
+            if (res != null && res.getBoolean("queued", false)) p.edit().putString("pushed@" + session, hash).apply();
         } catch (SecurityException e) {
             Log.i(TAG, "jogo não liberado no Station-Z (pacote ou assinatura)");
         } catch (Exception e) {
