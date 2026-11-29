@@ -219,6 +219,7 @@ public class LauncherActivity extends Activity implements EditorView.Host {
      */
     private void launchGame() {
         new Thread(() -> {
+            AchPack.autoInstall(this, files.gameDir(), files.saveDir());   /* the pack the game's zip brought */
             br.com.stationz.cloud.StationOnline.Room room = null;
             try {
                 room = br.com.stationz.cloud.StationOnline.room(this);

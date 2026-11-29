@@ -22,6 +22,8 @@ import java.util.zip.ZipInputStream;
  * else in the zip, no paths, no "..": a zip cannot write outside the folder), each file at most 4 MB and 64 MB in all.
  * The new files go into a staging folder first and replace the old ones only when the whole zip was read: a broken zip
  * leaves the old pack as it was.
+ * The pack may also travel in the game folder as conquistas.zip (the phone package carries it): autoInstall puts it
+ * in place before the game starts, when none is installed yet.
  * What it does not do: download anything, or touch the player's unlocks (achievements/state.json stays).
  */
 final class AchPack {
@@ -33,6 +35,25 @@ final class AchPack {
     /** Whether the pack is in place (the schema file is there). */
     static boolean installed(File dataDir) {
         return new File(dataDir, "achievements/" + SCHEMA).isFile();
+    }
+
+    /** The pack's name when it travels inside the game folder (the phone package's zip carries it). */
+    static final String IN_GAME = "conquistas.zip";
+
+    /**
+     * The pack found in the game folder (gameDir/conquistas.zip, put there with the game's zip) installed without
+     * asking, once: only when no pack is installed yet, so one imported by hand is never replaced. Never throws: a
+     * broken pack only leaves the achievements without names (logged).
+     */
+    static void autoInstall(Context c, File gameDir, File dataDir) {
+        File zip = gameDir == null ? null : new File(gameDir, IN_GAME);
+        if (zip == null || !zip.isFile() || installed(dataDir)) return;
+        try {
+            int n = importZip(c, Uri.fromFile(zip), dataDir);
+            android.util.Log.i("usfiv-launcher", "achievement pack from the game folder: " + n + " icons");
+        } catch (IOException | RuntimeException e) {
+            android.util.Log.w("usfiv-launcher", "achievement pack in the game folder", e);
+        }
     }
 
     /**

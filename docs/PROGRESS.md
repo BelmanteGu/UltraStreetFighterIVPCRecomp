@@ -3,6 +3,15 @@
 Dated entries, newest first. Each entry says what was done, what was verified (and where) and links its study and
 screenshots.
 
+## 2026-11-29: the achievement pack travels with the game (no import by hand)
+
+- `AchPack.autoInstall`: a `conquistas.zip` in the game folder (the zip of `tools/achievements_pack.py --zip`) is
+  installed before the game starts when no pack is there yet (one imported by hand is never replaced). The phone
+  package's zip carries it as `USFIV/conquistas.zip`. Why not inside the APK: the names and icons are the game's
+  content (the APK can be shared; the game zip is the player's own copy).
+- Verified on the Galaxy S23: the pack moved aside, the game started from the launcher, the schema and 201 icons put
+  back by themselves and `conquistas.json` with the real names ("Overachiever", "Dan the Man").
+
 ## 2026-11-29: the Station-Z room hands its addresses to the game; the achievement pack import on Android
 
 - **Station-Z rooms**: before the game starts, the launcher asks Station-Z (`StationOnline.room`, a new class of the
