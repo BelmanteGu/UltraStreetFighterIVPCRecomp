@@ -82,12 +82,47 @@ int usf_frame_listed(const char *spec, uint32_t now) {
     }
     return 0;
 }
+/* USF_INPUT_CMD=<file> (tests, a remote control): each line added to the file is a press of those buttons (the
+ * USF_INPUT letters, e.g. "A", "D", "S", "AX") for 6 frames, then 6 frames released, one line after the other; the
+ * line "SHOT" writes the next frame as a capture (USF_SHOT_DIR). Read as it grows, from where it was at start. */
+int usf_shot_request;
+static uint16_t keys_bits(const char *k, uint8_t *lt, uint8_t *rt);
+static uint16_t remote(uint8_t *lt, uint8_t *rt) {
+    static FILE *f;
+    static int tried, hold;
+    static char cur[32], line[64];
+    const char *path = usf_env("USF_INPUT_CMD");
+    if (!path) return 0;
+    if (!f && !tried) { tried = 1; f = fopen(path, "r"); if (f) fseek(f, 0, SEEK_END); }
+    if (!f) { f = fopen(path, "r"); if (!f) return 0; }
+    if (hold > 0) { hold--; return hold >= 6 ? keys_bits(cur, lt, rt) : 0; }
+    clearerr(f);
+    if (!fgets(line, sizeof line, f)) return 0;
+    line[strcspn(line, "\r\n")] = 0;
+    if (!strcmp(line, "SHOT")) { usf_shot_request = 1; return 0; }
+    snprintf(cur, sizeof cur, "%s", line);
+    hold = 12;
+    return keys_bits(cur, lt, rt);
+}
+static uint16_t keys_bits(const char *k, uint8_t *lt, uint8_t *rt) {
+    uint16_t b = 0;
+    for (; *k; k++)
+        switch (*k) {
+        case 'U': b |= 0x0001; break; case 'D': b |= 0x0002; break; case 'L': b |= 0x0004; break;
+        case 'R': b |= 0x0008; break; case 'S': b |= 0x0010; break; case 'K': b |= 0x0020; break;
+        case 'A': b |= 0x1000; break; case 'B': b |= 0x2000; break; case 'X': b |= 0x4000; break;
+        case 'Y': b |= 0x8000; break; case '1': b |= 0x0100; break; case '2': b |= 0x0200; break;
+        case '3': *lt = 255; break; case '4': *rt = 255; break;
+        }
+    return b;
+}
 static uint16_t scripted(uint8_t *lt, uint8_t *rt);
 uint16_t usf_scripted_buttons(void) { uint8_t l = 0, r = 0; return scripted(&l, &r); }
 static uint16_t scripted(uint8_t *lt, uint8_t *rt) {
+    uint16_t rb = remote(lt, rt);
     const char *sc = usf_env("USF_INPUT");
-    if (!sc) return 0;
-    uint16_t b = 0;
+    if (!sc) return rb;
+    uint16_t b = rb;
     uint32_t now = g_dev.frames;
     for (const char *p = sc; *p;) {
         unsigned f1 = 0, f2 = 0, every = 0;

@@ -76,6 +76,8 @@ void dxb_movie_draw(void *dev, void *chain) {
 
 /* ---- captures: USF_SHOT="300,900" (frames) or USF_SHOT_MS="5000,9000" (ms), into USF_SHOT_DIR ---- */
 static int want_shot(void) {
+    extern int usf_shot_request;                         /* (USF_INPUT_CMD's SHOT: hle_xinput.c) */
+    if (usf_shot_request) { usf_shot_request = 0; return 1; }
     const char *lm = getenv("USF_SHOT_MS");
     if (lm) {
         static uint32_t done;

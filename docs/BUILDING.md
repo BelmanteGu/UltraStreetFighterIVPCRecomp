@@ -170,6 +170,7 @@ through SDL3.
 | `USF_ACH_SCHEMA=file` | read the achievements' names only from this Steam schema file (a missing file = the ids as names) |
 | `USF_ACH_TEST=ACH_ID_X,ACH_ID_Y` | unlock these through the game's own unlock, `USF_ACH_TEST_MS` (default 4000) ms after the stats arrived (tests) |
 | `USF_ACH_RESET=1` | start with no achievement unlocked (tests) |
+| `USF_INPUT_CMD=file` | a remote control for tests: each line added to the file presses those `USF_INPUT` letters (`A`, `D`, `S`...) for 6 frames; `SHOT` captures the next frame into `USF_SHOT_DIR` (on Android: a file in the data folder, written with `adb shell`) |
 | `USF_NET=1` | online play over our own network (also on when `USF_NET_ID` or `USF_NET_PEER` is set); off (default): lobbies and P2P answer nothing, as before |
 | `USF_NET_ID=n` | this player's id (the CSteamID's account number; default: a random one kept in `<data>/net_id.txt`) |
 | `USF_NET_NAME=name` | this player's name in lobbies (default `Player <id>`) |

@@ -3,6 +3,25 @@
 Dated entries, newest first. Each entry says what was done, what was verified (and where) and links its study and
 screenshots.
 
+## 2026-11-28: online between the PC and a tablet over a USB tether
+
+![PC (left) and Galaxy Tab S6 Lite (right): the tablet's lobby, the VS screen, the fight in step](media/m20-online-pc-tablet.jpg)
+
+The tablet's USB tethering (turned on with `adb shell svc usb setFunctions rndis`) gave the PC a second network
+(192.168.128.x) next to its Wi-Fi, which kept the default route. Three things were in the way:
+- the app had no `INTERNET` permission: the UDP socket was refused and online stayed off on the phone (added, with
+  network state and multicast);
+- the Android library predated the online code (rebuilt; `build_native.sh` now runs at most 4 compiles at a time);
+- the PC's firewall (ufw) drops UDP that arrives first from the tablet: with the tablet hosting and the PC searching,
+  the PC speaks first and the tablet's answers pass as replies. To host on the PC instead, allow the tether:
+  `sudo ufw allow in on <usb interface> proto udp to any port 47610:47625`.
+
+Scripted pads by frame number did not fit two machines that load at different speeds, so the menus were driven step
+by step with a new remote control, `USF_INPUT_CMD=<file>` (each line added is a press; `SHOT` captures the next
+frame; on Android the file is in the data folder and written over adb). Verified: the tablet created a Ranked Match,
+the PC found it with Quick Match, both pressed READY, Juri (tablet) vs Hakan (PC), and the fight stayed in step on
+both screens for its first ~50 s (same timer, health and positions), ~122 packets/s each way on channel 1001.
+
 ## 2026-11-28: the Android launcher drawn natively, like the Rayman Origins port's (no WebView)
 
 - **The look of `docs/mockups/launcher-game.html`, on a Canvas** (`LauncherMenu`, `MenuScreens`, `MenuStyle`,
