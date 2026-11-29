@@ -32,10 +32,10 @@ if [ -f $FF/lib/libavcodec.a ]; then FFC="-I$FF/include"; FFL="$FF/lib/libavform
 else FFC="-DUSF_NO_FFMPEG"; FFL=""; fi
 CFLAGS="-O2 -g -fPIC -Wall -Wno-unused-parameter -ffp-contract=off -fwrapv -fno-strict-aliasing $FFC
         -Iruntime/include -Iruntime/src -Iprivate/deps/libadrenotools/include -I$SDL3_SRC/include -I$NDK/sources/third_party/shaderc/libshaderc/include"
-for f in runtime/src/*.c runtime/src/d3d9/*.c runtime/src/vk/*.c; do
-  $CC $CFLAGS -c "$f" -o "$OBJ/$(basename "$f" .c).o" &
-done
-wait
+JOBS=${JOBS:-4}                               # parallel compiles (the PC must stay usable)
+export CC CFLAGS OBJ
+ls runtime/src/*.c runtime/src/d3d9/*.c runtime/src/vk/*.c | \
+  xargs -P "$JOBS" -I{} sh -c '$CC $CFLAGS -c "$1" -o "$OBJ/$(basename "$1" .c).o"' _ {}
 n_src=$(ls runtime/src/*.c runtime/src/d3d9/*.c runtime/src/vk/*.c | wc -l)
 [ "$(ls $OBJ/*.o | wc -l)" -eq "$n_src" ] || { echo "error: a runtime file did not compile"; exit 1; }
 # etcpak (DXT -> ETC2 on GPUs without BC: runtime/src/d3d9/dxvk_bcemu.c, etc2_encode.cpp): private/deps/etcpak,
@@ -43,9 +43,8 @@ n_src=$(ls runtime/src/*.c runtime/src/d3d9/*.c runtime/src/vk/*.c | wc -l)
 ETCPAK=private/deps/etcpak
 [ -f $ETCPAK/ProcessRGB.cpp ] || { echo "error: $ETCPAK missing (etcpak 2.0 source)"; exit 1; }
 for f in $ETCPAK/ProcessRGB.cpp $ETCPAK/Tables.cpp $ETCPAK/Dither.cpp runtime/src/d3d9/etc2_encode.cpp; do
-  $CXX -O2 -fPIC -std=c++17 -I$ETCPAK -c "$f" -o "$OBJ/etc_$(basename "$f" .cpp).o" &
+  $CXX -O2 -fPIC -std=c++17 -I$ETCPAK -c "$f" -o "$OBJ/etc_$(basename "$f" .cpp).o"
 done
-wait
 LFLAGS="-O2 -fPIC -ffp-contract=off -fwrapv -fno-strict-aliasing -Iruntime/include"
 $CC $LFLAGS -Iprivate/lifted -c private/lifted/lifted_table.c -o $OBJ/lifted_table.o
 EXTRA=""
