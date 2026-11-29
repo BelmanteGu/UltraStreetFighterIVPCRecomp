@@ -79,7 +79,7 @@ uint32_t font_ascii_fallback(uint32_t cp) {
     return cp < 0x80 ? cp : '?';
 }
 
-int font_builtin_draw(const char *s, float px, uint8_t *img, int w, int h, float x, int y, uint32_t rgb) {
+int font_builtin_draw(const char *s, float px, uint8_t *img, int w, int h, float x, int y, uint32_t argb) {
     int k = (int)lroundf(px / 10.0f);
     if (k < 1) k = 1;
     int pen = (int)x;
@@ -95,8 +95,7 @@ int font_builtin_draw(const char *s, float px, uint8_t *img, int w, int h, float
                     for (int xx = 0; xx < k; xx++) {
                         int dx = pen + col * k + xx, dy = y - 7 * k + r * k + yy;
                         if (dx < 0 || dy < 0 || dx >= w || dy >= h) continue;
-                        uint8_t *p = img + ((size_t)dy * (size_t)w + (size_t)dx) * 4;
-                        p[0] = (uint8_t)(rgb & 0xFF); p[1] = (uint8_t)(rgb >> 8 & 0xFF); p[2] = (uint8_t)(rgb >> 16 & 0xFF);
+                        font_blend(img + ((size_t)dy * (size_t)w + (size_t)dx) * 4, 1.0f, argb);
                     }
             }
         pen += 6 * k;

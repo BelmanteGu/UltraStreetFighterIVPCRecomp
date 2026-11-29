@@ -3,21 +3,27 @@
  * What it does: reads the tables a plain TrueType font needs (head, hhea, hmtx, maxp, cmap format 4, loca, glyf),
  * turns a glyph's quadratic outline into short lines, and fills it with exact area coverage (each line adds the area
  * it covers to an accumulation buffer, a running sum gives every pixel's coverage: the method of font-rs), so the
- * edges are antialiased without supersampling. Every table read is bounds-checked. Glyphs are rasterized on demand,
- * no cache: the toast draws its text once per notification.
- * What it does not do: composite glyphs (drawn empty), cmap format 12 (characters past U+FFFF), hinting, kerning.
+ * edges are antialiased without supersampling. Composite glyphs (Poppins' accented letters and its ellipsis: a base
+ * glyph plus a mark, moved) are drawn from their parts. Every table read is bounds-checked. The colour is blended
+ * premultiplied into a premultiplied BGRA picture (the toast's card is see-through). Glyphs are rasterized on demand,
+ * no cache: the toast draws its text once per notification. The file is read with SDL_LoadFile, so on Android a
+ * relative path is a file in the APK's assets.
+ * What it does not do: scaled components of composites (offsets only; Poppins has no other), cmap format 12
+ * (characters past U+FFFF), hinting, kerning.
  */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+#include <SDL3/SDL.h>
+
 #include "font.h"
 
 struct Font {
     uint8_t *d;
     uint32_t n, glyf, loca, hmtx, cmap4;
-    int upem, locfmt, nhm, nglyphs, ascent;
+    int upem, locfmt, nhm, nglyphs, ascent, descent;
 };
 
 static uint32_t u16(const Font *f, uint32_t o) { return o + 2 <= f->n ? (uint32_t)(f->d[o] << 8 | f->d[o + 1]) : 0; }
@@ -25,19 +31,17 @@ static int i16(const Font *f, uint32_t o) { return (int16_t)u16(f, o); }
 static uint32_t u32(const Font *f, uint32_t o) { return u16(f, o) << 16 | u16(f, o + 2); }
 
 Font *font_load(const char *path) {
-    FILE *fp = fopen(path, "rb");
-    if (!fp) return NULL;
-    fseek(fp, 0, SEEK_END);
-    long n = ftell(fp);
-    fseek(fp, 0, SEEK_SET);
+    size_t n = 0;
+    void *data = SDL_LoadFile(path, &n);
+    if (!data) return NULL;
     Font *f = calloc(1, sizeof *f);
-    if (n < 12 || n > (64 << 20) || !f || !(f->d = malloc((size_t)n)) || fread(f->d, 1, (size_t)n, fp) != (size_t)n) {
-        fclose(fp);
-        if (f) free(f->d);
+    if (n < 12 || n > (64u << 20) || !f || !(f->d = malloc(n))) {
+        SDL_free(data);
         free(f);
         return NULL;
     }
-    fclose(fp);
+    memcpy(f->d, data, n);
+    SDL_free(data);
     f->n = (uint32_t)n;
     uint32_t head = 0, hhea = 0, maxp = 0, cmap = 0;
     for (uint32_t i = 0, nt = u16(f, 4); i < nt; i++) {
@@ -54,6 +58,7 @@ Font *font_load(const char *path) {
     f->upem = (int)u16(f, head + 18);
     f->locfmt = i16(f, head + 50);
     f->ascent = i16(f, hhea + 4);
+    f->descent = -i16(f, hhea + 6);
     f->nhm = (int)u16(f, hhea + 34);
     f->nglyphs = (int)u16(f, maxp + 4);
     for (uint32_t i = 0, nt = u16(f, cmap + 2); i < nt && cmap; i++) {   /* a Unicode subtable of format 4 */
@@ -139,14 +144,28 @@ static void acc_quad(Acc *r, float x0, float y0, float cx, float cy, float x1, f
     }
 }
 
-/* one glyph's outline, in pixels: X = ox + x * s, Y = oy - y * s */
-static void outline(const Font *f, int g, Acc *r, float s, float ox, float oy) {
+/* one glyph's outline, in pixels: X = ox + x * s, Y = oy - y * s (a composite's parts: depth levels down) */
+static void outline(const Font *f, int g, Acc *r, float s, float ox, float oy, int depth) {
     uint32_t lo = f->locfmt ? u32(f, f->loca + 4u * (uint32_t)g) : 2 * u16(f, f->loca + 2u * (uint32_t)g);
     uint32_t hi = f->locfmt ? u32(f, f->loca + 4u * (uint32_t)g + 4) : 2 * u16(f, f->loca + 2u * (uint32_t)g + 2);
     if (hi <= lo) return;                                 /* empty (a space) */
     uint32_t p = f->glyf + lo;
     int nc = i16(f, p);
-    if (nc <= 0 || nc > 512) return;                      /* composite: not drawn */
+    if (nc < 0 && depth < 4) {                            /* composite: each part, moved by its x/y offset */
+        uint32_t q = p + 10, fl;
+        do {
+            fl = u16(f, q);
+            int part = (int)u16(f, q + 2), dx = 0, dy = 0;
+            q += 4;
+            if (fl & 1) { dx = i16(f, q); dy = i16(f, q + 2); q += 4; }           /* ARG_1_AND_2_ARE_WORDS */
+            else { dx = (int8_t)(q < f->n ? f->d[q] : 0); dy = (int8_t)(q + 1 < f->n ? f->d[q + 1] : 0); q += 2; }
+            if (!(fl & 2)) dx = dy = 0;                   /* matched points instead of offsets: not used by our fonts */
+            q += (fl & 8) ? 2 : (fl & 0x40) ? 4 : (fl & 0x80) ? 8 : 0;   /* a scale: skipped (none in Poppins) */
+            if (part > 0 && part < f->nglyphs) outline(f, part, r, s, ox + (float)dx * s, oy - (float)dy * s, depth + 1);
+        } while ((fl & 0x20) && q < f->n);                /* MORE_COMPONENTS */
+        return;
+    }
+    if (nc <= 0 || nc > 512) return;
     int np = (int)u16(f, p + 10 + 2u * (uint32_t)(nc - 1)) + 1;
     if (np <= 0 || np > 8192) return;
     uint32_t q = p + 10 + 2u * (uint32_t)nc;
@@ -205,17 +224,19 @@ out:
     free(fl); free(xs); free(ys);
 }
 
-static void blend(uint8_t *px, float a, uint32_t rgb) {
+/* premultiplied "over": colour 0xAARRGGBB at coverage a */
+void font_blend(uint8_t *px, float a, uint32_t argb) {
     if (a <= 0.0f) return;
     if (a > 1.0f) a = 1.0f;
-    int al = (int)(a * 256.0f);
-    px[0] = (uint8_t)((px[0] * (256 - al) + (int)(rgb & 0xFF) * al) >> 8);
-    px[1] = (uint8_t)((px[1] * (256 - al) + (int)(rgb >> 8 & 0xFF) * al) >> 8);
-    px[2] = (uint8_t)((px[2] * (256 - al) + (int)(rgb >> 16 & 0xFF) * al) >> 8);
+    float ca = a * (float)(argb >> 24) / 255.0f, k = 1.0f - ca;
+    px[0] = (uint8_t)((float)px[0] * k + (float)(argb & 0xFF) * ca + 0.5f);
+    px[1] = (uint8_t)((float)px[1] * k + (float)(argb >> 8 & 0xFF) * ca + 0.5f);
+    px[2] = (uint8_t)((float)px[2] * k + (float)(argb >> 16 & 0xFF) * ca + 0.5f);
+    px[3] = (uint8_t)((float)px[3] * k + 255.0f * ca + 0.5f);
 }
 
 /* the built-in font (font_builtin.c) */
-int font_builtin_draw(const char *s, float px, uint8_t *img, int w, int h, float x, int y, uint32_t rgb);
+int font_builtin_draw(const char *s, float px, uint8_t *img, int w, int h, float x, int y, uint32_t argb);
 uint32_t font_ascii_fallback(uint32_t cp);
 
 uint32_t utf8_next(const char **s) {
@@ -236,8 +257,17 @@ uint32_t utf8_next(const char **s) {
     return cp;
 }
 
-int font_draw(const Font *f, const char *s, float px, uint8_t *img, int w, int h, float x, int y, uint32_t rgb) {
-    if (!f) return font_builtin_draw(s, px, img, w, h, x, y, rgb);
+void font_vmetrics(const Font *f, float *ascent, float *descent) {
+    *ascent = f ? (float)f->ascent / (float)f->upem : 0.8f;
+    *descent = f ? (float)f->descent / (float)f->upem : 0.2f;
+}
+
+int font_draw(const Font *f, const char *s, float px, uint8_t *img, int w, int h, float x, int y, uint32_t argb) {
+    return font_draw_ex(f, s, px, 0, img, w, h, x, y, argb);
+}
+int font_draw_ex(const Font *f, const char *s, float px, float track, uint8_t *img, int w, int h, float x, int y,
+                 uint32_t argb) {
+    if (!f) return font_builtin_draw(s, px, img, w, h, x, y, argb);
     float sc = px / (float)f->upem, pen = x;
     uint32_t cp;
     while ((cp = utf8_next(&s))) {
@@ -250,18 +280,18 @@ int font_draw(const Font *f, const char *s, float px, uint8_t *img, int w, int h
             int gw = (int)ceilf((float)advance(f, g) * sc * 1.6f + px * 0.3f) + 4, gh = (int)ceilf(px * 1.5f) + 4;
             Acc r = {calloc((size_t)gw * (size_t)gh + 1, sizeof(float)), gw, gh};
             if (r.a) {
-                outline(f, g, &r, sc, pen - (float)bx, (float)(y - by));
+                outline(f, g, &r, sc, pen - (float)bx, (float)(y - by), 0);
                 float sum = 0;
                 for (int yy = 0; yy < gh; yy++)
                     for (int xx = 0; xx < gw; xx++) {
                         sum += r.a[(size_t)yy * (size_t)gw + (size_t)xx];
                         int dx = bx + xx, dy = by + yy;
-                        if (dx >= 0 && dy >= 0 && dx < w && dy < h) blend(img + ((size_t)dy * (size_t)w + (size_t)dx) * 4, fabsf(sum), rgb);
+                        if (dx >= 0 && dy >= 0 && dx < w && dy < h) font_blend(img + ((size_t)dy * (size_t)w + (size_t)dx) * 4, fabsf(sum), argb);
                     }
                 free(r.a);
             }
         }
-        pen += (float)advance(f, g) * sc;
+        pen += (float)advance(f, g) * sc + track;
     }
     return (int)ceilf(pen - x);
 }

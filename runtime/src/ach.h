@@ -44,6 +44,7 @@ void ach_export_exit(void);                    /* remove jogo.lock (the process 
 const char *ach_data_path(char *out, int n, const char *rel);   /* <data>/achievements/<rel> */
 
 /* ---- the toast (d3d9/ach_toast.c) ---- */
-void ach_toast_push(const char *header, const char *title, const char *icon_ppm);
+/* one new unlock: its name, description, the pack's decoded icon (NULL: the trophy); gold = it completes 100% */
+void ach_toast_push(const char *title, const char *desc, const char *icon_ppm, int gold);
 
 #endif

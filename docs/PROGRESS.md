@@ -3,6 +3,45 @@
 Dated entries, newest first. Each entry says what was done, what was verified (and where) and links its study and
 screenshots.
 
+## 2026-11-28: the achievement toast redrawn as the Station-Z visual guide says
+
+![The cards of the guide's variants, drawn by ach_card.c (made-up texts, the trophy instead of a game icon)](media/m21-toast-station-z.png)
+
+The toast of 2026-11-28 (top centre, opaque, the game's font) now follows the Station-Z SDK's visual guide
+(`GUIA-VISUAL-CONQUISTAS.md`, read-only in that project):
+
+- **The card** (`runtime/src/d3d9/ach_card.c`, `ach_icons.c`): measured at 1280 x 720 and scaled by the screen's
+  height; top right, 3% / 3.5% from the edges; 420 wide, padding 12 / 16 / 12 / 12, radius 14, glass `#0E0A14` at
+  88% (the guide's no-blur fallback: blurring the game's picture would cost extra passes through the DXVK bridge every
+  frame on weak phones), 1 px edge in white at 12%, the shadow (10 down, blur 30, black at 45%, outside the card);
+  the 64 px icon cropped to cover with radius 10 and its 2 px `#C000C0` ring, or Lucide's trophy on `#2A1F33`; the
+  label with its 7 px dot (11/600, 1.1 px letter spacing), the title (17/600, one line, "…"), the description
+  (13/400 at 72%, two lines, "…"), the footer (cloud / phone icon, 11/400 at 72%); the 3 px time bar cut by the
+  corners. Texts in pt-BR, en, es. Poppins Regular and SemiBold (SIL OFL, Google Fonts) are shipped in
+  `runtime/assets/fonts/` with `OFL.txt`; the APK carries them as `assets/fonts/`.
+- **Font rasterizer** (`font.c`): composite glyphs (Poppins' accented letters and "…"), premultiplied blending
+  with alpha, letter spacing, the font's vertical metrics; files read with `SDL_LoadFile` (APK assets on Android).
+- **On screen** (`ach_toast.c`): each toast's picture goes into one managed texture when it is due; before Present
+  every visible toast is three quads (card, icon, bar) in one `DrawPrimitiveUP`, premultiplied alpha blending, fixed
+  function. The game's states are kept by a state block recorded once with exactly the states we set (Capture
+  before, Apply after), the render targets and depth buffer by hand. No cost when no toast is shown (one atomic read).
+- **The timeline** of the guide: slide 40 px + fade in 320 ms (`cubic-bezier(0.2, 0.9, 0.3, 1.2)`), the icon's pop
+  60% -> 100% from 120 ms (`cubic-bezier(0.3, 1.6, 0.5, 1.0)`), the bar from 320 ms over 4000 ms, out at 4400 ms
+  (8 px up, ease-in, 240 ms); `USF_REDUCED_MOTION=1`: 200 ms fades only.
+- **The stack**: 500 ms apart, at most 3 cards, then one compact "+N conquistas desbloqueadas"; the store that
+  leaves all 67 unlocked makes its last one gold ("TODAS AS CONQUISTAS · 100%", gold dot, ring, bar, edge at 55%),
+  in the compact card's place. The ones below move up when one leaves.
+- **Footer** from `USF_ACH_FOOTER=cloud|local|none` (default none; the Android app sets it).
+
+Verified on Linux (headless, muted, 1280 x 720, runs under 35 s, a scratch `USF_DATA` with the achievement pack;
+captures with the new `USF_SHOT=toast+N`): 1 achievement through the whole timeline (slide, pop, bar, exit), 3 and 5
+at once (3 cards + "+2 achievements unlocked" in English, the stack moving up), all 67 (3 cards + the gold one), the
+reduced motion and Spanish ("LOGRO DESBLOQUEADO", "Solo en este teléfono"); the card at 1080 lines (s = 1.5). The
+Android library builds (`tools/android/build_native.sh`); not run on a device yet. Differences from the guide: no
+blur (its fallback), the label and footer lines use Poppins' own line height (1.4: the guide's ~100 / ~118 heights;
+its picture is ~6 px taller), no sound or vibration, the centred position is not offered, "+1 conquista
+desbloqueada" in the singular.
+
 ## 2026-11-28: online between the PC and a tablet over a USB tether
 
 ![PC (left) and Galaxy Tab S6 Lite (right): the tablet's lobby, the VS screen, the fight in step](media/m20-online-pc-tablet.jpg)

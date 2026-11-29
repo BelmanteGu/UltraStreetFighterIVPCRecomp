@@ -5,7 +5,8 @@
  * "name" / "desc"), and when its own condition fires it calls SetAchievement (slot 7) and, the next frame,
  * StoreStats (slot 10). StoreStats writes the store <data>/achievements/state.json atomically
  * ({"version":1,"unlocked":{"ACH_ID_X":<Unix seconds>}}), posts 1102 UserStatsStored_t and one 1103
- * UserAchievementStored_t per new unlock (the game then logs "Achievement '...' unlocked!"), shows the toast and
+ * UserAchievementStored_t per new unlock (the game then logs "Achievement '...' unlocked!"), shows the toast (the
+ * last of a store that leaves every achievement unlocked is the gold "100%" one) and
  * refreshes the export for other apps (ach_export.c). Names and descriptions come from the user's Steam schema
  * (steam_schema.c) in the chosen language; without it, the id made readable. Strings handed to the game are guest
  * copies made once (134 calls per boot) and never NULL (the game formats them with "%s").
@@ -203,9 +204,9 @@ static uint32_t m_ClearAchievement(CPU *c, uint32_t a) {
     pthread_mutex_unlock(&mu);
     return 1;
 }
-static void announce(int i) {                           /* the toast for one new unlock */
+static void announce(int i, int gold) {                 /* the toast for one new unlock */
     char title[160], icon[1400] = "";
-    const char *t = ach_text(st[i].def, 0);
+    const char *t = ach_text(st[i].def, 0), *d = ach_text(st[i].def, 1);
     if (t) snprintf(title, sizeof title, "%s", t);
     else ach_readable_id(st[i].id, title, sizeof title);
     if (st[i].def && st[i].def->icon) {                  /* the pack's decoded copy: icons/<sha1>.ppm */
@@ -215,7 +216,7 @@ static void announce(int i) {                           /* the toast for one new
         if (dot) strcpy(dot, ".ppm");
         ach_data_path(icon, sizeof icon, rel);
     }
-    ach_toast_push(ach_lang_is_pt() ? "Conquista desbloqueada" : "Achievement unlocked", title, icon[0] ? icon : NULL);
+    ach_toast_push(title, d, icon[0] ? icon : NULL, gold);
 }
 static uint32_t m_StoreStats(CPU *c, uint32_t a) {
     (void)c; (void)a;
@@ -230,7 +231,11 @@ static uint32_t m_StoreStats(CPU *c, uint32_t a) {
     uint32_t p = gcalloc(16);                            /* UserStatsStored_t */
     W32(p, STEAM_APP_ID); W32(p + 8, 1);
     steam_post_callback(1102, p);
-    int any = 0;
+    int any = 0, all = nst > 0, last = -1;
+    for (int i = 0; i < nst; i++) {
+        all &= st[i].unlocked != 0;
+        if (pending[i]) last = i;                        /* with all unlocked: the one that completed 100% */
+    }
     for (int i = 0; i < nst; i++) {
         if (!pending[i]) continue;
         pending[i] = 0;
@@ -241,7 +246,7 @@ static uint32_t m_StoreStats(CPU *c, uint32_t a) {
         snprintf((char *)HOST(q + 9), 128, "%s", st[i].id);   /* m_rgchAchievementName[128] */
         W32(q + 0x8c, 0); W32(q + 0x90, 0);              /* m_nCurProgress, m_nMaxProgress: 0 = unlocked */
         steam_post_callback(1103, q);
-        announce(i);
+        announce(i, all && i == last);
     }
     if (any) ach_export_achievements();
     return 1;

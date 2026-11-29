@@ -4,6 +4,7 @@
 # The home screen is the launcher in the game's own look (docs/mockups/launcher-game.html), drawn natively by
 # LauncherMenu.java: no web page is packed, and no picture or font of the game either (they are made on the phone
 # from the player's game folder: LauncherArt.java, MenuArt.java). The app icon comes from Imgs/Ícone.ico when present.
+# The achievement toast's font, Poppins (SIL OFL, not the game's), goes in as assets/fonts/ with its licence.
 # usage: sh tools/android/build_apk.sh            (run tools/android/build_native.sh first)
 set -e
 SDK=${SDK:-$HOME/Android/Sdk}
@@ -33,6 +34,7 @@ else:
     Image.new("RGBA", (48, 48), (200, 30, 18, 255)).save(f"{out}/mipmap-mdpi/ic_launcher.png")
 EOF
 cp -r android/assets/* $W/assets/
+mkdir -p $W/assets/fonts && cp runtime/assets/fonts/*.ttf runtime/assets/fonts/OFL.txt $W/assets/fonts/   # ach_card.c
 cp -r android/res/* $W/res/
 
 $BT/aapt2 compile --dir $W/res -o $W/compiled/res.zip

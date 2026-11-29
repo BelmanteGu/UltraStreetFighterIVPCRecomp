@@ -170,6 +170,10 @@ through SDL3.
 | `USF_ACH_SCHEMA=file` | read the achievements' names only from this Steam schema file (a missing file = the ids as names) |
 | `USF_ACH_TEST=ACH_ID_X,ACH_ID_Y` | unlock these through the game's own unlock, `USF_ACH_TEST_MS` (default 4000) ms after the stats arrived (tests) |
 | `USF_ACH_RESET=1` | start with no achievement unlocked (tests) |
+| `USF_ACH_FOOTER=cloud\|local\|none` | the achievement toast's footer: "Salva na nuvem do Station-Z" (cloud), "Só neste celular" (local) or none (default); the Android app sets it from Station-Z's `StationCloud.footerMode` |
+| `USF_REDUCED_MOTION=1` | the toast without slide and icon pop: 200 ms fades (the system's "reduce motion") |
+| `USF_FONT_DIR=dir` | where the toast's `Poppins-Regular.ttf` / `Poppins-SemiBold.ttf` are (default: `fonts/` beside the binary, the repository's `runtime/assets/fonts/`, the APK's `assets/fonts/`) |
+| `USF_SHOT=toast+24` | captures counted in frames from the first toast drawn (the runtime event `toast`) |
 | `USF_INPUT_CMD=file` | a remote control for tests: each line added to the file presses those `USF_INPUT` letters (`A`, `D`, `S`...) for 6 frames; `SHOT` captures the next frame into `USF_SHOT_DIR` (on Android: a file in the data folder, written with `adb shell`) |
 | `USF_NET=1` | online play over our own network (also on when `USF_NET_ID` or `USF_NET_PEER` is set); off (default): lobbies and P2P answer nothing, as before |
 | `USF_NET_ID=n` | this player's id (the CSteamID's account number; default: a random one kept in `<data>/net_id.txt`) |
@@ -197,8 +201,9 @@ own data folders (`USF_DATA`). Over the Internet only with a forwarded UDP port 
 
 ### Achievements and the export for other apps
 
-The game's achievements are kept in `<data>/achievements/state.json` and shown as a toast at the top of the screen
-when one unlocks. Names, descriptions and icons come from the user's own Steam: the schema
+The game's achievements are kept in `<data>/achievements/state.json` and shown as a toast at the top right when
+one unlocks, in the look of the Station-Z visual guide (up to 3 stacked, then "+N", the 100% one in gold). Names,
+descriptions and icons come from the user's own Steam: the schema
 `~/.local/share/Steam/appcache/stats/UserGameStatsSchema_45760.bin` is read in place; for the icons (and for
 Android, which has no Steam), make the achievement pack once:
 
@@ -207,8 +212,8 @@ Android, which has no Steam), make the achievement pack once:
 .venv/bin/python -I tools/achievements_pack.py --zip ~/usfiv-achievements-pack.zip   # also one zip for the phone
 ```
 
-The toast uses the game's own fonts when they are in `<data>/fonts/` (`tools/font_extract.py --out
-~/.local/share/usfiv-pc/fonts`), else a built-in one. Nothing of this goes into git. The export's format:
+The toast's font is Poppins (SIL OFL, `runtime/assets/fonts/` with its `OFL.txt`; the APK carries it as
+`assets/fonts/`). Nothing of the pack goes into git. The export's format:
 [studies/achievements-saves-android-export.md](studies/achievements-saves-android-export.md), sections 3 and 4.
 
 ### The launcher mock-up in the game's look
