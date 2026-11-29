@@ -3,6 +3,12 @@
 Dated entries, newest first. Each entry says what was done, what was verified (and where) and links its study and
 screenshots.
 
+## 2026-11-29: 60 fps in fights on Android
+
+- The owner played fights at 60 fps on the Galaxy S23 and on the Galaxy Tab S6 Lite with today's APK (the
+  performance work of 2026-11-27 and 2026-11-28: DXVK mobile patches, ETC2 textures, the threads' wake-ups, the 60 Hz
+  display mode). The README's "35-40 fps in fights" (2026-11-15) is replaced. Not measured with a counter this time.
+
 ## 2026-11-29: the Station-Z library hardened (security review) and checked against the official Station-Z
 
 - The library (`android/java/br/com/stationz/cloud`, copied unchanged from StationZ `sdk/android`) now talks only to the real Station-Z (the provider's package and signing certificate), refuses a restore zip whose names leave the save folder ("zip slip"), remembers what it delivered per Station-Z session (a new login or the official app after the test one gets everything again), and carries `StationOnline` (the online room's addresses).

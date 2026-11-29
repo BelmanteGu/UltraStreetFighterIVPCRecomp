@@ -123,7 +123,7 @@ sh tools/android/build_apk.sh      # Android: private/android/usfiv-pc.apk
 | ✅ | Movies (FFmpeg) |
 | ✅ | Game sound (XAudio2) and movies |
 | ✅ | Android: plays on the Galaxy S23 (launcher, touch, sound, movies) ([android-1511](docs/studies/android-1511.md)) |
-| 🚧 | Android at 60 fps: 35-40 in fights now, CPU-bound |
+| ✅ | Android at 60 fps in fights: Galaxy S23 and Galaxy Tab S6 Lite (played by the owner, 2026-11-29) |
 
 ## 📚 Documentation
 
@@ -136,7 +136,7 @@ sh tools/android/build_apk.sh      # Android: private/android/usfiv-pc.apk
 
 | Study | Question | Answer in one line |
 |---|---|---|
-| [android-1511](docs/studies/android-1511.md) | Does it run on a phone, and what limits it? | yes, on the S23; CPU-bound, 35-40 fps in fights so far |
+| [android-1511](docs/studies/android-1511.md) | Does it run on a phone, and what limits it? | yes, on the S23 (35-40 fps in fights at the time; 60 fps since, see PROGRESS) |
 | [ultrawide-1511](docs/studies/ultrawide-1511.md) | Can it fill a 21:9 screen without stretching? | yes: Hor+ fights, HUD at its proportions, whole menus |
 | [match-1511](docs/studies/match-1511.md) | Does a whole match run natively? | yes: Arcade from title to Game Over at 60 fps |
 | [renderer-1511](docs/studies/renderer-1511.md) | Can D3D9 be drawn natively on Vulkan 1.1? | yes: the game's own shaders, 60 fps |
