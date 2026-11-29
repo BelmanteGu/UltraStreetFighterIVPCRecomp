@@ -29,8 +29,10 @@ import java.util.Map;
  * inSampleSize when the screen is small; the city at half size, which is the mock-up's blur(3px)).
  * Without them (no folder chosen yet, or an install without the Ultra DLC) the launcher is drawn plain: bare() is
  * true and the bundled OFL fonts (Montserrat, Barlow, Anton: res/font) stand in for the game's.
- * What it does not do: ship anything of the game (nothing is in the APK or in git), or keep the pictures while the
- * game runs (release()).
+ * The pause (PauseMenu) loads only its own few (PAUSE) while the game runs: the options' wall at half size, made into
+ * its multiply factor (pause-game.css #z-wall: multiply at .3, drawn with BlendMode.MODULATE as "pwall").
+ * What it does not do: ship anything of the game (nothing is in the APK or in git), or keep the launcher's pictures
+ * while the game runs (release()).
  */
 final class MenuArt {
     /** short name, the picture under ui_extract/ (tools/ui_extract.py's naming), its largest drawn size (1080p units) */
@@ -67,6 +69,9 @@ final class MenuArt {
         {"lword_en", "now_loading__now_loading/now_loading_9", 512, 64},
     };
     static final String RODIN = "FOT-RodinNTLG_Pro_B.ttf", SEURAT = "FOT-Seurat_Pro_DB.ttf";
+    /** what the pause draws (pause-game.html's pictures) */
+    static final java.util.Set<String> PAUSE = new java.util.HashSet<>(java.util.Arrays.asList("owall", "obush", "tstroke", "brush_pt",
+            "brush_en", "item", "badge", "arrow", "ldot", "lword_pt", "lword_en"));
 
     private final Map<String, Bitmap> bmp = new HashMap<>();
     /** the item / title face (RodinB) and the description / hint face (Seurat DB); the plain look's own title face */
@@ -93,18 +98,24 @@ final class MenuArt {
      * Decodes what dir holds (on a worker: about a second for all of it on a weak phone). Pictures that are not there
      * stay null and their layer is not drawn.
      */
-    void load(Context c, File dir) {
+    void load(Context c, File dir) { load(c, dir, false); }
+
+    /** pause: only PAUSE's pictures, the wall as the pause's faint multiply ("pwall") */
+    void load(Context c, File dir, boolean pause) {
         DisplayMetrics m = c.getResources().getDisplayMetrics();
         float dw = Math.max(m.widthPixels, m.heightPixels), dh = Math.min(m.widthPixels, m.heightPixels);
         float s = dw / dh >= 16f / 9 ? dh / 1080 : dw / 1920, k = Math.max(1, dw / s / 1920);  /* LauncherMenu's stage */
         Map<String, Bitmap> got = new HashMap<>();
         for (Object[] p : PICS) {
+            String name = (String) p[0];
+            if (pause && !PAUSE.contains(name)) continue;
             File f = new File(dir, "ui_extract/" + p[1] + ".png");
             if (!f.isFile()) continue;
-            Bitmap b = decode(f, (int) p[2] * s * k, (int) p[3] * s);
+            float half = pause && name.equals("owall") ? .5f : 1;        /* at .3 under the blurred fight: half is plenty */
+            Bitmap b = decode(f, (int) p[2] * s * k * half, (int) p[3] * s * half);
             if (b == null) continue;
-            String name = (String) p[0];
-            if (name.startsWith("sm")) b = multiply(b, .35f);
+            if (pause && name.equals("owall")) { b = multiply(b, .3f); name = "pwall"; }
+            else if (name.startsWith("sm")) b = multiply(b, .35f);
             else if (name.equals("paper")) b = multiply(b, .25f);
             else if (name.equals("city")) b = bake(b, MenuAnim.chain(MenuAnim.saturate(1.1f), MenuAnim.contrast(.85f)), null);
             else if (name.equals("rays")) b = bake(b, MenuAnim.chain(MenuAnim.sepia(1), MenuAnim.saturate(2.5f), MenuAnim.hueRotate(-10)), null);
@@ -199,8 +210,9 @@ final class MenuArt {
 
     synchronized Bitmap get(String name) { return bmp.get(name); }
 
-    /** No game art: the plain look (the mock-up's "bare" page). Ryu stands for the Ultra DLC's menu pictures. */
-    synchronized boolean bare() { return bmp.get("ryu") == null || bmp.get("owall") == null; }
+    /** No game art: the plain look (the mock-up's "bare" page). The brush under the items stands for the Ultra DLC's
+     *  menu pictures, the wall for the game's own (the pause has its wall as "pwall"). */
+    synchronized boolean bare() { return bmp.get("item") == null || (bmp.get("owall") == null && bmp.get("pwall") == null); }
 
     synchronized boolean gameFonts() { return gameFonts; }
 

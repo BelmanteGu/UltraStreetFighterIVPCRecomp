@@ -23,7 +23,10 @@ const T = {
     d_opts: "Gráficos, jogo, controles na tela e saves.", d_ach: "As conquistas da Steam que o jogo desbloqueou,\nguardadas no seu save.",
     d_stats: "Partidas, vitórias e tempo de jogo deste aparelho.", d_files: "A pasta do jogo que o launcher usa:\nver, verificar ou importar de novo.",
     d_about: "Versão, licenças e onde ficam os arquivos.", d_quit: "Fecha o launcher.",
-    o_gfx: "GRÁFICOS", o_game: "JOGO", o_ctl: "CONTROLES", o_saves: "SAVES", o_about: "SOBRE",
+    o_gfx: "GRÁFICOS", o_game: "JOGO", o_ctl: "CONTROLES", o_net: "ONLINE", o_saves: "SAVES", o_about: "SOBRE",
+    od_net: "Partidas pela rede: o seu nome, o endereço do outro jogador e o IP\ndeste aparelho. O firewall do PC pode bloquear uma partida criada\nno PC: crie-a no tablet (ou libere UDP 47610-47625 no PC).",
+    play: "JOGAR", nonet: "SEM REDE", achtest: "No app: o jogo abre e desbloqueia as conquistas sozinho (TESTE).",
+    ask_name: "Nome no online (até 32 letras; vazio: o nome do aparelho):", ask_peer: "Endereço do outro jogador (host ou host:porta; vazio: procurar na rede):",
     od_gfx: "Modo, driver da GPU, resolução e as opções\ngráficas do próprio jogo.", od_game: "Idioma, vídeos em anime e contador de FPS.",
     od_ctl: "Os controles na tela: tamanho, opacidade,\nposições, vibração.", od_saves: "Backup e restauração do seu progresso.",
     od_about: "A versão deste launcher.",
@@ -46,7 +49,10 @@ const T = {
     d_opts: "Graphics, game, touch controls and saves.", d_ach: "The Steam achievements the game unlocked,\nkept in your save.",
     d_stats: "Matches, wins and play time on this device.", d_files: "The game folder the launcher uses:\nsee it, check it or import it again.",
     d_about: "Version, licenses and where the files are.", d_quit: "Closes the launcher.",
-    o_gfx: "GRAPHICS", o_game: "GAME", o_ctl: "CONTROLS", o_saves: "SAVES", o_about: "ABOUT",
+    o_gfx: "GRAPHICS", o_game: "GAME", o_ctl: "CONTROLS", o_net: "ONLINE", o_saves: "SAVES", o_about: "ABOUT",
+    od_net: "Matches over the network: your name, the other player's address and\nthis device's IP. The PC's firewall may block a match created on\nthe PC: create it on the tablet (or allow UDP 47610-47625 on the PC).",
+    play: "PLAY", nonet: "NO NETWORK", achtest: "In the app: the game starts and unlocks the achievements by itself (TEST).",
+    ask_name: "Online name (up to 32 letters; empty: the device's name):", ask_peer: "Other player's address (host or host:port; empty: search the network):",
     od_gfx: "Mode, GPU driver, resolution and the game's\nown graphics options.", od_game: "Language, anime movies and FPS counter.",
     od_ctl: "The touch controls: size, opacity,\npositions, vibration.", od_saves: "Back up and restore your progress.",
     od_about: "This launcher's version.",
@@ -69,7 +75,9 @@ const PRESET = { quality: ["high", "high", "high", "on", "high", "high", "high",
                  balanced: ["middle", "low", "low", "on", "middle", "high", "high", "s720", true],
                  performance: ["low", "off", "off", "off", "low", "high", "high", "s540", true] };
 const DEF = { lang: "auto", movies: true, fps: "off", autostart: false, gmode: "performance", gdriver: "auto",
-              touch: true, hide: true, opacity: 70, size: 100, haptics: true, letters: false };
+              touch: true, hide: true, opacity: 70, size: 100, haptics: true, letters: false, net: true, netname: "", netpeer: "" };
+/* the device's name for the lobby when none was typed (the app: Build.MODEL), and its addresses (the app: Online.java) */
+const DEVNAME = "SM-P610", MYIP = "192.168.0.23 · 192.168.128.47";
 const S = Object.assign({}, DEF, store.get("settings", {}));
 function preset(m) { return PRESET[m] || PRESET.performance; }
 function gget(k) {                                        /* a graphics value: stored when Custom, else the mode's */
@@ -90,7 +98,8 @@ const isG = k => k === "scale" || k === "glean" || GKEYS.includes(k);
 function get(k) { return isG(k) ? gget(k) : S[k]; }
 function set(k, v) { if (isG(k) || k === "gmode") gset(k, v); else S[k] = v; store.set("settings", S); }
 
-/* a row: [key, type, pt label, en label, pt description, en description, values | {min,max} | caption] */
+/* a row: [key, type, pt label, en label, pt description, en description, values | {min,max} | caption | a text's word
+   when empty]; a text row (the online name, the other player's address) is typed in a prompt (the app: TextAsk) */
 const R = (key, type, pt, en, dpt, den, x) => ({ key, type, pt, en, dpt, den, x });
 const ON_OFF = ["off", "on"], LMH = ["low", "middle", "high"], OLMH = ["off", "low", "middle", "high"];
 const PAGES = {
@@ -123,6 +132,12 @@ const PAGES = {
     R("haptics", "toggle", "VIBRAÇÃO", "VIBRATION", "Uma vibração curta a cada toque.", "A short vibration on each press."),
     R("letters", "toggle", "LETRAS DO XBOX", "XBOX LETTERS", "Mostra qual botão do Xbox é cada um (X Y RB LB / A B RT LT),\ncomo nas dicas do jogo.", "Show which Xbox button each one is (X Y RB LB / A B RT LT),\nas the game's hints."),
   ] },
+  net: { t: "o_net", rows: [
+    R("net", "toggle", "ONLINE", "ONLINE", "Partidas pela rede com outro aparelho que rode o port\n(Partida Ranqueada, Partida Rápida). Desligado: só offline.", "Matches over the network with another device running the port\n(Ranked Match, Quick Match). Off: offline only."),
+    R("netname", "text", "NOME NO ONLINE", "ONLINE NAME", "Como o outro jogador vê você no lobby (até 32 letras).\nToque ou confirme para escrever.", "How the other player sees you in the lobby (up to 32 letters).\nTap or confirm to type it.", ""),
+    R("netpeer", "text", "ENDEREÇO DO OUTRO JOGADOR", "OTHER PLAYER'S ADDRESS", "Opcional: o IP do outro aparelho (host ou host:porta).\nVazio: procura sozinho na rede local.", "Optional: the other device's IP (host or host:port).\nEmpty: it searches the local network by itself.", "auto"),
+    R("netip", "info", "ESTE APARELHO", "THIS DEVICE", "Os endereços deste aparelho na rede: digite um deles\ndo outro lado, em Endereço do outro jogador.", "This device's addresses on the network: type one of them\non the other side, in Other player's address.", "ip"),
+  ] },
   saves: { t: "o_saves", rows: [
     R("backup", "action", "FAZER BACKUP DOS SAVES", "BACK UP SAVES", "Seu progresso em um .zip, onde quiser.", "Your progress as a .zip, anywhere.", "save"),
     R("restore", "action", "RESTAURAR SAVES", "RESTORE SAVES", "De um .zip de backup.", "From a backup .zip.", "restore"),
@@ -138,6 +153,11 @@ const PAGES = {
     R("a_count", "info", "DESBLOQUEADAS", "UNLOCKED", "Lidas do save do jogo quando o app tiver rodado o jogo.", "Read from the game's save once the app has run the game.", "— / —"),
     R("a_last", "info", "ÚLTIMA", "LATEST", "A conquista desbloqueada mais recente.", "The most recently unlocked achievement.", "—"),
     R("a_export", "action", "EXPORTAR", "EXPORT", "As conquistas em um arquivo para outros apps.", "The achievements as a file for other apps.", "save"),
+    R("a_t1", "action", "DESBLOQUEAR 1 CONQUISTA (TESTE)", "UNLOCK 1 ACHIEVEMENT (TEST)", "Teste: abre o jogo e desbloqueia uma conquista ainda bloqueada\n(a de verdade: o save, a exportação e o aviso).", "Test: starts the game and unlocks one still-locked achievement\n(the real thing: the save, the export and the toast).", "play"),
+    R("a_t3", "action", "DESBLOQUEAR 3 (TESTE)", "UNLOCK 3 (TEST)", "Teste: três de uma vez, para ver os avisos empilhados.", "Test: three at once, to see the toasts stack.", "play"),
+    R("a_t5", "action", "DESBLOQUEAR 5 (TESTE)", "UNLOCK 5 (TEST)", "Teste: cinco de uma vez, para ver os avisos empilhados.", "Test: five at once, to see the toasts stack.", "play"),
+    R("a_tall", "action", "DESBLOQUEAR TODAS (100%) (TESTE)", "UNLOCK ALL (100%) (TEST)", "Teste: todas as que faltam, até 100%.", "Test: every one still locked, up to 100%.", "play"),
+    R("a_treset", "action", "ZERAR CONQUISTAS (TESTE)", "RESET ACHIEVEMENTS (TEST)", "Teste: abre o jogo com todas as conquistas bloqueadas de novo\n(o save do jogo continua).", "Test: starts the game with every achievement locked again\n(the game's save stays).", "reset"),
   ] },
   stats: { t: "m_stats", rows: [
     R("s_matches", "info", "PARTIDAS", "MATCHES", "Lutas jogadas neste aparelho.", "Fights played on this device.", "—"),
@@ -153,7 +173,7 @@ const PAGES = {
     R("f_again", "action", "IMPORTAR DE NOVO", "IMPORT AGAIN", "Volta à tela de título para escolher outra pasta.", "Back to the title screen to choose another folder.", "reimport"),
   ] },
 };
-const OPT_PAGES = ["gfx", "game", "ctl", "saves", "about"];
+const OPT_PAGES = ["gfx", "game", "ctl", "net", "saves", "about"];
 const MENU = [["m_play", "d_play"], ["m_opts", "d_opts"], ["m_ach", "d_ach"], ["m_stats", "d_stats"], ["m_files", "d_files"], ["m_about", "d_about"], ["m_quit", "d_quit"]];
 
 /* ---------------- the game's files (title screen) ---------------- */

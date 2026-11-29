@@ -3,6 +3,32 @@
 Dated entries, newest first. Each entry says what was done, what was verified (and where) and links its study and
 screenshots.
 
+## 2026-11-28: the in-game pause drawn natively (the approved mock-up) and an ONLINE settings page
+
+- **The pause** (`PauseMenu`, `PauseScreens`, over SDL's surface in `GameActivity`) is `docs/mockups/pause-game.html`
+  drawn with the launcher's own pieces, now shared in `MenuParts` (brush words, lists on the red brush, rows with
+  `< value >`, description, hint capsule, tabs, messages, the yes / no question, "now loading"): the brush word of the
+  mode (VERSUS for now: the runtime does not tell the mode yet), CONTINUAR, CONFIGURAÇÕES, CONTROLES, POSIÇÃO DOS
+  BOTÕES, REINICIAR PARA APLICAR (only after a restart-only change), TELA INICIAL, SAIR DO JOGO, with questions before
+  leaving; the settings pages that apply in game (graphics, game, controls, online), restart-only rows marked ↻ with
+  the REINICIAR badge; the mock-up's transitions; 16:9 and 21:9 (Hor+). Behind it, the game's last frame
+  (`FrameShot`: `PixelCopy` at a quarter of the screen, blurred and darkened once on a small picture, so nothing runs
+  per frame on weak phones), and the game thread is really held now (SDL's own pause; the old pause let the fight go
+  on), except while an online match is going on (UDP packets at a match's rate). The button editor (`EditorView`)
+  has the mock-up's banner and hints, a gold ring on the picked control and pad control (LB / RB, d-pad, X, A, B).
+  `PauseView` and `OptionsView` are gone, and `Settings` keeps only the values.
+- **ONLINE page** (launcher and pause; the HTML mock-ups too): Online on / off, the name in lobbies (a text dialog in
+  the launcher's look, `TextAsk`; default: the device's model), the other player's address (optional, empty = LAN
+  search) and this device's addresses. Passed as `USF_NET`, `USF_NET_NAME`, `USF_NET_PEER`, `USF_NET_ID` (one per
+  install, kept); a Wi-Fi multicast lock while the game runs for the LAN broadcast.
+- **Achievement tests** on CONQUISTAS (TESTE): unlock 1 / 3 / 5 / all still-locked ones (`USF_ACH_TEST`), or reset
+  them (`USF_ACH_RESET=1`), by starting the game (`AchTest`).
+
+Verified: the Java compiles and the APK builds (native libraries rebuilt with the new achievement card); the HTML
+mock-ups of the ONLINE page rendered in headless Chrome. **Not yet verified on a device**: the Galaxy Tab S6 Lite was
+not connected during this work (to do: the pause over a fight, the blur, holding and resuming the game, the editor,
+the dialog, the tests, a LAN match with the multicast lock).
+
 ## 2026-11-28: the achievement toast redrawn as the Station-Z visual guide says
 
 ![The cards of the guide's variants, drawn by ach_card.c (made-up texts, the trophy instead of a game icon)](media/m21-toast-station-z.png)

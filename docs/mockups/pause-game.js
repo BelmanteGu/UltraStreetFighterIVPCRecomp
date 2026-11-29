@@ -23,12 +23,14 @@ const T = {
     noassets: "Gráficos do jogo não encontrados: extraia com tools/ui_extract.py e tools/font_extract.py (veja docs/BUILDING.md)",
     resume: "CONTINUAR", poptions: "CONFIGURAÇÕES", pctl: "CONTROLES", pedit: "POSIÇÃO DOS BOTÕES", prestart: "REINICIAR PARA APLICAR",
     phome: "TELA INICIAL", pquit: "SAIR DO JOGO",
-    d_resume: "Volta para a luta.", d_poptions: "As configurações que valem durante o jogo:\ngráficos, jogo e controles na tela.",
+    d_resume: "Volta para a luta.", d_poptions: "As configurações que valem durante o jogo:\ngráficos, jogo, controles na tela e online.",
     d_pctl: "Os controles na tela: opacidade, tamanho,\nvibração e as letras do Xbox.",
     d_pedit: "Arraste a alavanca e os botões para onde\nficam os seus dedos.",
     d_prestart: "Reinicia o jogo com as configurações alteradas\n(resolução, vídeos, gráficos).",
     d_phome: "Fecha o jogo e volta para a tela inicial do app.", d_pquit: "Fecha o jogo e o app.",
-    o_gfx: "GRÁFICOS", o_game: "JOGO", o_ctl: "CONTROLES",
+    o_gfx: "GRÁFICOS", o_game: "JOGO", o_ctl: "CONTROLES", o_net: "ONLINE", nonet: "SEM REDE",
+    od_net: "O seu nome, o endereço do outro jogador e o IP deste aparelho.\nValem quando o jogo reinicia.",
+    ask_name: "Nome no online (até 32 letras; vazio: o nome do aparelho):", ask_peer: "Endereço do outro jogador (host ou host:porta; vazio: procurar na rede):",
     od_gfx: "Modo, driver da GPU, resolução e as opções gráficas\ndo jogo. Valem quando o jogo reinicia.",
     od_game: "Idioma, vídeos em anime e contador de FPS.", od_ctl: "Os controles na tela: tamanho, opacidade,\nposições, vibração.",
     h_ok: "CONFIRMAR", h_back: "VOLTAR", h_resume: "CONTINUAR", h_change: "MUDAR", h_def: "PADRÃO", h_save: "SALVAR", h_cancel: "CANCELAR",
@@ -48,12 +50,14 @@ const T = {
     noassets: "The game's pictures were not found: extract them with tools/ui_extract.py and tools/font_extract.py (see docs/BUILDING.md)",
     resume: "RESUME", poptions: "SETTINGS", pctl: "CONTROLS", pedit: "BUTTON POSITIONS", prestart: "RESTART TO APPLY",
     phome: "HOME SCREEN", pquit: "QUIT GAME",
-    d_resume: "Back to the fight.", d_poptions: "The settings that apply while playing:\ngraphics, game and touch controls.",
+    d_resume: "Back to the fight.", d_poptions: "The settings that apply while playing:\ngraphics, game, touch controls and online.",
     d_pctl: "The touch controls: opacity, size,\nvibration and the Xbox letters.",
     d_pedit: "Drag the lever and the buttons where\nyour thumbs are.",
     d_prestart: "Restarts the game with the changed settings\n(resolution, movies, graphics).",
     d_phome: "Closes the game and goes back to the app's home screen.", d_pquit: "Closes the game and the app.",
-    o_gfx: "GRAPHICS", o_game: "GAME", o_ctl: "CONTROLS",
+    o_gfx: "GRAPHICS", o_game: "GAME", o_ctl: "CONTROLS", o_net: "ONLINE", nonet: "NO NETWORK",
+    od_net: "Your name, the other player's address and this device's IP.\nThey apply when the game restarts.",
+    ask_name: "Online name (up to 32 letters; empty: the device's name):", ask_peer: "Other player's address (host or host:port; empty: search the network):",
     od_gfx: "Mode, GPU driver, resolution and the game's graphics\noptions. They apply when the game restarts.",
     od_game: "Language, anime movies and FPS counter.", od_ctl: "The touch controls: size, opacity,\npositions, vibration.",
     h_ok: "CONFIRM", h_back: "BACK", h_resume: "RESUME", h_change: "CHANGE", h_def: "DEFAULT", h_save: "SAVE", h_cancel: "CANCEL",
@@ -80,7 +84,9 @@ const PRESET = { quality: ["high", "high", "high", "on", "high", "high", "high",
                  balanced: ["middle", "low", "low", "on", "middle", "high", "high", "s720", true],
                  performance: ["low", "off", "off", "off", "low", "high", "high", "s540", true] };
 const DEF = { lang: "auto", movies: true, fps: "off", autostart: false, gmode: "performance", gdriver: "auto",
-              touch: true, hide: true, opacity: 70, size: 100, haptics: true, letters: false };
+              touch: true, hide: true, opacity: 70, size: 100, haptics: true, letters: false, net: true, netname: "", netpeer: "" };
+/* the device's name for the lobby when none was typed (the app: Build.MODEL), and its addresses (the app: Online.java) */
+const DEVNAME = "SM-P610", MYIP = "192.168.0.23 · 192.168.128.47";
 const S = Object.assign({}, DEF, store.get("settings", {}));
 const preset = m => PRESET[m] || PRESET.performance;
 function gget(k) {
@@ -133,8 +139,14 @@ const PAGES = {
     R("haptics", "toggle", "VIBRAÇÃO", "VIBRATION", "Uma vibração curta a cada toque (aqui: o controle vibra, se puder).", "A short vibration on each press (here: the gamepad rumbles, if it can)."),
     R("letters", "toggle", "LETRAS DO XBOX", "XBOX LETTERS", "Mostra qual botão do Xbox é cada um (X Y RB LB / A B RT LT),\ncomo nas dicas do jogo.", "Show which Xbox button each one is (X Y RB LB / A B RT LT),\nas the game's hints."),
   ] },
+  net: { t: "o_net", rows: [
+    R("net", "toggle", "ONLINE", "ONLINE", "Partidas pela rede com outro aparelho que rode o port\n(Partida Ranqueada, Partida Rápida). Desligado: só offline.", "Matches over the network with another device running the port\n(Ranked Match, Quick Match). Off: offline only.", null, 1),
+    R("netname", "text", "NOME NO ONLINE", "ONLINE NAME", "Como o outro jogador vê você no lobby (até 32 letras).\nToque ou confirme para escrever.", "How the other player sees you in the lobby (up to 32 letters).\nTap or confirm to type it.", "", 1),
+    R("netpeer", "text", "ENDEREÇO DO OUTRO JOGADOR", "OTHER PLAYER'S ADDRESS", "Opcional: o IP do outro aparelho (host ou host:porta).\nVazio: procura sozinho na rede local.", "Optional: the other device's IP (host or host:port).\nEmpty: it searches the local network by itself.", "auto", 1),
+    R("netip", "info", "ESTE APARELHO", "THIS DEVICE", "Os endereços deste aparelho na rede: digite um deles\ndo outro lado, em Endereço do outro jogador.", "This device's addresses on the network: type one of them\non the other side, in Other player's address.", "ip"),
+  ] },
 };
-const OPT_PAGES = ["gfx", "game", "ctl"];
+const OPT_PAGES = ["gfx", "game", "ctl", "net"];
 /* the values the running game started with: a restart-only row that differs gets the REINICIAR badge */
 const STARTED = {};
 for (const p of OPT_PAGES) for (const r of PAGES[p].rows) if (r.rs) STARTED[r.key] = get(r.key);

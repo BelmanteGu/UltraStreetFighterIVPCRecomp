@@ -32,7 +32,7 @@ import static io.github.belmantegu.usfivpc.MenuAnim.LINEAR;
  * second (30 for the title's slow wall and blinking).
  * What it does not do: read files or start anything itself (the Host), or draw while the game runs (release()).
  */
-final class LauncherMenu extends View {
+final class LauncherMenu extends View implements MenuParts.Owner {
     interface Host {
         boolean gameReady();
         boolean artBusy();
@@ -42,7 +42,7 @@ final class LauncherMenu extends View {
         String cannotPlay();
         void play();
         void quit();
-        /** an action row: edit, reset, backup, restore, diag, a_export, f_again */
+        /** an action row (edit, reset, backup, restore, diag, a_export, the a_t* tests, f_again) or a text row (netname, netpeer) */
         void action(String key);
         /** the info rows' values (version, savedir, a_count, s_time, f_dir, ...) */
         Map<String, String> info();
@@ -270,7 +270,7 @@ final class LauncherMenu extends View {
         switch (x.type) {
             case TOGGLE: MenuPages.step(getContext(), x, "true".equals(Settings.get(getContext(), x.key)) ? -1 : 1); break;
             case CHOICE: case RANGE: MenuPages.step(getContext(), x, 1); break;
-            case ACTION: host.action(x.key); break;
+            case ACTION: case TEXT: host.action(x.key); break;
             default: break;
         }
         MenuText.reset();
@@ -285,12 +285,12 @@ final class LauncherMenu extends View {
     String[][] pageHints() {
         Context c = getContext();
         if (screen == OPTS) return new String[][] {{"ok", MenuText.get(c, "h_ok")}, {"back", MenuText.get(c, "h_back")}};
-        boolean act = row().type == MenuPages.Type.ACTION;
+        boolean act = row().type == MenuPages.Type.ACTION || row().type == MenuPages.Type.TEXT;
         return new String[][] {{act ? "ok" : "change", MenuText.get(c, act ? "h_ok" : "h_change")}, {"back", MenuText.get(c, "h_back")}, {"def", MenuText.get(c, "h_def")}};
     }
 
     /** k: up down left right ok back def prev next start (a pad, a keyboard, a tapped hint) */
-    void input(String k) {
+    @Override public void input(String k) {
         if (busy) return;
         switch (screen) {
             case TITLE:
@@ -337,7 +337,7 @@ final class LauncherMenu extends View {
     private final List<RectF> hitBox = new ArrayList<>();
     private final List<Runnable> hitDo = new ArrayList<>();
     private float scale = 1, ox, oy;
-    void hit(float x0, float y0, float x1, float y1, Runnable r) { hitBox.add(new RectF(x0, y0, x1, y1)); hitDo.add(r); }
+    @Override public void hit(float x0, float y0, float x1, float y1, Runnable r) { hitBox.add(new RectF(x0, y0, x1, y1)); hitDo.add(r); }
 
     @Override
     protected void onDraw(Canvas c) {

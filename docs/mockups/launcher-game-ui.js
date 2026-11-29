@@ -55,7 +55,9 @@ function shown(row) {
     case "choice": return row.key === "scale" ? SCALES[v] : t(v);
     case "range": return v + "%";
     case "action": return t(row.x);
+    case "text": return v ? v : row.x ? t(row.x) : DEVNAME;
     default:
+      if (row.x === "ip") return MYIP;
       if (row.x === "dir") return game ? game.name : t("none");
       if (row.x === "exe" || row.x === "res" || row.x === "ultra") return t(game && game[row.x] ? "yes" : "no");
       return row.x;
@@ -76,13 +78,13 @@ function drawPage() {
     `<span data-p="${k}" class="${k === st.page ? "on" : ""}">${esc(t(PAGES[k].t))}</span>`).join("") + '<span class="b bs" data-k="next">RB</span>' : "";
   $("p-rows").innerHTML = p.rows.map((r, i) => {
     const [l, g] = bounds(r), font = shown(r).length > 13 ? ' style="font-size:30px"' : "";
-    return `<div class="it${i === st.r ? " sel" : ""}${r.type === "action" ? " act" : ""}" data-i="${i}"><span>${esc(L === "pt" ? r.pt : r.en)}</span>` +
+    return `<div class="it${i === st.r ? " sel" : ""}${r.type === "action" || r.type === "text" ? " act" : ""}" data-i="${i}"><span>${esc(L === "pt" ? r.pt : r.en)}</span>` +
       (l ? '<i class="ar lft" data-d="-1"></i>' : "") + `<span class="val"${font}>${esc(shown(r))}</span>` + (g ? '<i class="ar rgt" data-d="1"></i>' : "") + "</div>";
   }).join("");
   const widest = Math.max(0, ...Array.from($("p-rows").children, el => el.firstChild.offsetWidth));
   $("p-rows").style.setProperty("--c", Math.max(330, widest + 40) + "px");
   pageDesc();
-  hints($("o-hints"), r0().type === "action" ? [["ok", "h_ok"], ["back", "h_back"], ["def", "h_def"]]
+  hints($("o-hints"), r0().type === "action" || r0().type === "text" ? [["ok", "h_ok"], ["back", "h_back"], ["def", "h_def"]]
                                               : [["change", "h_change"], ["back", "h_back"], ["def", "h_def"]]);
 }
 const r0 = () => PAGES[st.page].rows[st.r];
@@ -217,6 +219,12 @@ function action() {
   if (r.type === "toggle") { set(r.key, !get(r.key)); drawPage(); return; }
   if (r.type === "choice" || r.type === "range") { step(1); return; }
   if (r.key === "f_again") { game = null; store.set("game", null); go("title"); return; }
+  if (r.type === "text") {                                /* the app: a dialog in this look (TextAsk) */
+    const v = prompt(t(r.key === "netname" ? "ask_name" : "ask_peer"), get(r.key) || "");
+    if (v !== null) { set(r.key, r.key === "netname" ? v.trim().slice(0, 32) : v.replace(/\s/g, "")); drawPage(); }
+    return;
+  }
+  if (r.type === "action" && r.key.startsWith("a_t")) { msg(t("achtest")); return; }
   if (r.type === "action") msg(r.key === "edit" ? t("restart") : t("done"));
 }
 function defaults() {

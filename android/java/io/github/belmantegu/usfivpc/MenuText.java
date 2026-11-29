@@ -6,7 +6,8 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * The launcher's own texts in Portuguese and English: docs/mockups/launcher-game.js's table T, with the Android
+ * The launcher's and the pause's own texts in Portuguese and English: docs/mockups/launcher-game.js's and
+ * pause-game.js's tables T, with the Android
  * wording the earlier web launcher had (the folder is copied to the device and chosen in Android's
  * window; nothing leaves the device). The language is Options, Game, Language (Texts.lang: Automatic follows the
  * device), so a change shows at once.
@@ -50,6 +51,16 @@ final class MenuText {
         t("o_ctl", "CONTROLES", "CONTROLS");
         t("o_saves", "SAVES", "SAVES");
         t("o_about", "SOBRE", "ABOUT");
+        t("o_net", "ONLINE", "ONLINE");
+        t("od_net", "Partidas pela rede: o seu nome, o endereço do outro jogador e o IP\ndeste aparelho. O firewall do PC pode bloquear uma partida criada\nno PC: crie-a no tablet (ou libere UDP 47610-47625 no PC).",
+          "Matches over the network: your name, the other player's address and\nthis device's IP. The PC's firewall may block a match created on\nthe PC: create it on the tablet (or allow UDP 47610-47625 on the PC).");
+        t("nonet", "SEM REDE", "NO NETWORK");
+        t("t_ok", "OK", "OK");
+        t("play", "JOGAR", "PLAY");
+        t("achAll", "Todas as conquistas já estão desbloqueadas.", "Every achievement is unlocked already.");
+        t("t_cancel", "CANCELAR", "CANCEL");
+        t("t_def", "PADRÃO", "DEFAULT");
+        t("t_peer_hint", "vazio: procurar na rede", "empty: search the network");
         t("od_gfx", "Modo, driver da GPU, resolução e as opções\ngráficas do próprio jogo.", "Mode, GPU driver, resolution and the game's\nown graphics options.");
         t("od_game", "Idioma, vídeos em anime e contador de FPS.", "Language, anime movies and FPS counter.");
         t("od_ctl", "Os controles na tela: tamanho, opacidade,\nposições, vibração.", "The touch controls: size, opacity,\npositions, vibration.");
@@ -87,6 +98,51 @@ final class MenuText {
         t("no", "FALTA", "MISSING");
         t("none", "NENHUMA", "NONE");
         t("bare_title", "ULTRA STREET FIGHTER IV", "ULTRA STREET FIGHTER IV");
+
+        /* the pause (docs/mockups/pause-game.js) */
+        t("resume", "CONTINUAR", "RESUME");
+        t("poptions", "CONFIGURAÇÕES", "SETTINGS");
+        t("pctl", "CONTROLES", "CONTROLS");
+        t("pedit", "POSIÇÃO DOS BOTÕES", "BUTTON POSITIONS");
+        t("prestart", "REINICIAR PARA APLICAR", "RESTART TO APPLY");
+        t("phome", "TELA INICIAL", "HOME SCREEN");
+        t("pquit", "SAIR DO JOGO", "QUIT GAME");
+        t("d_resume", "Volta para a luta.", "Back to the fight.");
+        t("d_poptions", "As configurações que valem durante o jogo:\ngráficos, jogo, controles na tela e online.", "The settings that apply while playing:\ngraphics, game, touch controls and online.");
+        t("d_pctl", "Os controles na tela: opacidade, tamanho,\nvibração e as letras do Xbox.", "The touch controls: opacity, size,\nvibration and the Xbox letters.");
+        t("d_pedit", "Arraste a alavanca e os botões para onde\nficam os seus dedos.", "Drag the lever and the buttons where\nyour thumbs are.");
+        t("d_prestart", "Reinicia o jogo com as configurações alteradas\n(resolução, vídeos, gráficos, online).", "Restarts the game with the changed settings\n(resolution, movies, graphics, online).");
+        t("d_phome", "Fecha o jogo e volta para a tela inicial do app.", "Closes the game and goes back to the app's home screen.");
+        t("d_pquit", "Fecha o jogo e o app.", "Closes the game and the app.");
+        t("pod_gfx", "Modo, driver da GPU, resolução e as opções gráficas\ndo jogo. Valem quando o jogo reinicia.", "Mode, GPU driver, resolution and the game's graphics\noptions. They apply when the game restarts.");
+        t("pod_game", "Idioma, vídeos em anime e contador de FPS.", "Language, anime movies and FPS counter.");
+        t("pod_ctl", "Os controles na tela: tamanho, opacidade,\nposições, vibração.", "The touch controls: size, opacity,\npositions, vibration.");
+        t("pod_net", "O seu nome, o endereço do outro jogador e o IP deste aparelho.\nValem quando o jogo reinicia.", "Your name, the other player's address and this device's IP.\nThey apply when the game restarts.");
+        t("h_resume", "CONTINUAR", "RESUME");
+        t("h_yes", "SIM", "YES");
+        t("h_no", "NÃO", "NO");
+        t("h_save", "SALVAR", "SAVE");
+        t("h_cancel", "CANCELAR", "CANCEL");
+        t("h_reset", "RESTAURAR", "RESET");
+        t("h_pick", "ESCOLHER", "CHOOSE");
+        t("h_move", "MOVER", "MOVE");
+        t("restart", "REINICIAR", "RESTART");
+        t("rnote", "↻ Vale quando o jogo reinicia (REINICIAR PARA APLICAR, na pausa).", "↻ Applies when the game restarts (RESTART TO APPLY, in the pause).");
+        t("resetdone", "Botões de volta à posição inicial.", "Buttons back where they start.");
+        t("saved", "Posições salvas.", "Positions saved.");
+        t("drag", "ARRASTE A ALAVANCA E OS BOTÕES", "DRAG THE LEVER AND THE BUTTONS");
+        t("ask_home", "VOLTAR PARA A TELA INICIAL?", "BACK TO THE HOME SCREEN?");
+        t("ask_restart", "REINICIAR O JOGO AGORA?", "RESTART THE GAME NOW?");
+        t("ask_quit", "SAIR DO JOGO?", "QUIT THE GAME?");
+        t("ask_sub", "A luta em andamento se perde.", "The fight in progress is lost.");
+        t("leave_home", "TELA INICIAL", "HOME SCREEN");
+        t("leave_restart", "REINICIANDO", "RESTARTING");
+        t("leave_quit", "ATÉ A PRÓXIMA LUTA!", "SEE YOU AT THE NEXT FIGHT!");
+        t("w_arcade", "ARCADE", "ARCADE");
+        t("w_versus", "VERSUS", "VERSUS");
+        t("w_training", "TREINO", "TRAINING");
+        t("w_trial", "DESAFIO", "CHALLENGE");
+        t("w_opts", "OPÇÕES", "OPTIONS");
     }
 
     private MenuText() {}

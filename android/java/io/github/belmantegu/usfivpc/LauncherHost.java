@@ -26,8 +26,9 @@ import java.util.Map;
  * What the launcher's items do (LauncherMenu.Host), on the main thread: the game folder (the system's folder
  * picker, read where it is, after "access to all files"), JOGAR (GameActivity), SAIR, the button editor, the saves'
  * backup / restore and the diagnostics (the system's file pickers), the achievements (<data>/achievements/state.json,
- * the titles from the runtime's exported conquistas.json) and the statistics (PerfLog: play time, sessions, the last
- * session's average and 1% low). The settings themselves are written by MenuPages through Settings.java.
+ * the titles from the runtime's exported conquistas.json, and the TESTE actions: AchTest) and the statistics (PerfLog:
+ * play time, sessions, the last session's average and 1% low), the ONLINE page's texts (TextAsk) and this device's
+ * addresses (Online). The settings themselves are written by MenuPages through Settings.java.
  * Slow work (a zip, an OBB) runs on a worker; the result comes back as a message on the screen.
  * What it does not do: draw (LauncherMenu), or touch any file but these.
  */
@@ -92,6 +93,7 @@ final class LauncherHost implements LauncherMenu.Host {
         o.put("s_avg", last != null && last.hasFrames() ? String.format(Locale.ROOT, "%.1f", last.avg) : "—");
         o.put("s_low", last != null && last.hasFrames() ? String.format(Locale.ROOT, "%.1f", last.low) : "—");
         achievements(o);
+        o.put("netip", Online.shownAddresses(a));
         return o;
     }
 
@@ -167,6 +169,14 @@ final class LauncherHost implements LauncherMenu.Host {
                 else create("application/json", "conquistas.json", LauncherActivity.EXPORT_ACH);
                 break;
             case "f_again": pickFolder(); break;
+            case "netname": case "netpeer": TextAsk.row(a, a.art(), key, a::refresh); break;
+            case "a_t1": case "a_t3": case "a_t5": case "a_tall": case "a_treset": {
+                String test = AchTest.forAction(key, a.files.saveDir());
+                if (test.isEmpty()) a.say(MenuText.get(a, "achAll"));
+                else if (a.cannotPlay() != null) a.say(a.cannotPlay());
+                else a.startGame(test);
+                break;
+            }
             default: break;
         }
     }

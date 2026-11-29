@@ -46,6 +46,8 @@ function shown(row) {
   if (row.type === "toggle") return t(v ? "on" : "off");
   if (row.type === "choice") return row.key === "scale" ? SCALES[v] : t(v);
   if (row.type === "range") return v + "%";
+  if (row.type === "text") return v ? v : row.x ? t(row.x) : DEVNAME;
+  if (row.type === "info") return row.x === "ip" ? MYIP : row.x;
   return t(row.x);
 }
 function bounds(row) {
@@ -62,7 +64,7 @@ function drawPage() {
     `<span data-p="${k}" class="${k === st.page ? "on" : ""}">${esc(t(PAGES[k].t))}</span>`).join("") + '<span class="b bs" data-k="next">RB</span>';
   $("p-rows").innerHTML = p.rows.map((r, i) => {
     const [l, g] = bounds(r), font = shown(r).length > 13 ? ' style="font-size:30px"' : "";
-    return `<div class="it${i === st.r ? " sel" : ""}${r.type === "action" ? " act" : ""}${r.rs ? " rso" : ""}" data-i="${i}"><span>${esc(L === "pt" ? r.pt : r.en)}</span>` +
+    return `<div class="it${i === st.r ? " sel" : ""}${r.type === "action" || r.type === "text" ? " act" : ""}${r.rs ? " rso" : ""}" data-i="${i}"><span>${esc(L === "pt" ? r.pt : r.en)}</span>` +
       (l ? '<i class="ar lft" data-d="-1"></i>' : "") + `<span class="val"${font}>${esc(shown(r))}</span>` + (g ? '<i class="ar rgt" data-d="1"></i>' : "") +
       (changed(r) ? `<span class="rs">${esc(t("restart"))}</span>` : "") + "</div>";
   }).join("");
@@ -71,7 +73,8 @@ function drawPage() {
   $("p-rows").style.setProperty("--c", c + "px");
   for (const b of $("p-rows").querySelectorAll(".rs")) { b.style.position = "absolute"; b.style.left = (c + 400) + "px"; b.style.top = "7px"; }
   pageDesc();
-  hints($("o-hints"), [[r0().type === "action" ? "ok" : "change", r0().type === "action" ? "h_ok" : "h_change"], ["back", "h_back"], ["def", "h_def"]]);
+  const act = r0().type === "action" || r0().type === "text" || r0().type === "info";
+  hints($("o-hints"), [[act ? "ok" : "change", act ? "h_ok" : "h_change"], ["back", "h_back"], ["def", "h_def"]]);
 }
 function pageDesc() {
   const r = r0();
@@ -248,6 +251,11 @@ function action() {
   const r = r0();
   if (r.type === "toggle") { set(r.key, !get(r.key)); applied(r.key); return; }
   if (r.type === "choice" || r.type === "range") { step(1); return; }
+  if (r.type === "text") {                                /* the app: a dialog in this look (TextAsk) */
+    const v = prompt(t(r.key === "netname" ? "ask_name" : "ask_peer"), get(r.key) || "");
+    if (v !== null) { set(r.key, r.key === "netname" ? v.trim().slice(0, 32) : v.replace(/\s/g, "")); drawPage(); }
+    return;
+  }
   if (r.key === "edit") go("edit");
   if (r.key === "reset") { POS = null; store.set("padpos", null); drawPad(); msg(t("resetdone")); }
 }

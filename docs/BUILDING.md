@@ -84,8 +84,7 @@ phone or tablet, or allow UDP 47610-47625 on the PC. `<data>/env.txt` is read af
 
 **Achievement tests** (CONQUISTAS, rows marked TESTE): "Desbloquear 1 / 3 / 5 / todas (100%)" start the game with
 `USF_ACH_TEST` set to that many still-locked ids (read from `<data>/achievements/state.json`; the game unlocks them
-itself a few seconds after boot), "Zerar conquistas" with `USF_ACH_RESET=1`. The app also passes the toast's footer,
-`USF_ACH_FOOTER` (`local` when the Station-Z app is installed, else `none`).
+itself a few seconds after boot), "Zerar conquistas" with `USF_ACH_RESET=1`.
 
 The art code also runs on the PC, against your Steam copy, and is compared with the Python tools' output (every
 pixel, every glyph's points, advance and code):

@@ -1,8 +1,11 @@
 package io.github.belmantegu.usfivpc;
 
 import android.content.Intent;
+import android.graphics.Canvas;
 import android.hardware.input.InputManager;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.system.ErrnoException;
 import android.system.Os;
 import android.util.Log;
@@ -18,31 +21,45 @@ import io.github.belmantegu.ds.core.AutoStart;
 
 import org.libsdl.app.SDLActivity;
 
+import java.io.File;
+import java.util.HashMap;
+import java.util.Map;
+
 /**
  * The game: SDL3 runs libmain.so (the recompiled game + the runtime) with the game folder and the data folder as
- * arguments. Over it: the touch pad (TouchPad), the FPS counter (FpsView), and the mockup's "In game" screens: the
- * pause (PauseView), the in-game Options (OptionsView: GAME and CONTROLS) and the button editor (EditorView).
+ * arguments. Over it: the touch pad (TouchPad), the FPS counter (FpsView), the pause (PauseMenu: the approved
+ * docs/mockups/pause-game.html, drawn natively with the launcher's pieces) and the button editor (EditorView).
  *
- * The Options values the runtime needs at start become environment variables here, before the libraries load:
- * USF_LINES (Resolution scale: 270 ... 1080 lines in the screen's shape) and USF_NO_MOVIES (Anime movies off). The
- * runtime also reads <data>/env.txt itself. The MENU button, BACK and a controller's Guide open the pause; while it
- * is open every input goes to it.
+ * The settings the runtime needs at start become environment variables here, before the libraries load: USF_LINES
+ * (Resolution scale), USF_NO_MOVIES (Anime movies off), the graphics (Graphics.env), online play (Online.env: USF_NET,
+ * USF_NET_ID, USF_NET_NAME, USF_NET_PEER) and the CONQUISTAS page's tests (AchTest).
+ * The runtime also reads <data>/env.txt itself, after these (its lines win). The MENU button, BACK and a controller's
+ * Guide open the pause: the game's last frame is copied (FrameShot), then the game thread is held (SDL's own pause:
+ * the game and its sound stop) unless an online match is going on (the other player cannot wait), and every input
+ * goes to the pause until it closes. While the game runs, the Wi-Fi multicast lock lets the LAN lobby search through.
  */
-public class GameActivity extends SDLActivity implements TouchPad.SettingsListener, PauseView.Host, OptionsView.Host,
-        EditorView.Host, InputManager.InputDeviceListener {
+public class GameActivity extends SDLActivity implements TouchPad.SettingsListener, PauseMenu.Host, EditorView.Host,
+        InputManager.InputDeviceListener {
     private static final String TAG = "usfiv";
     /** Set by the launcher when "Open game directly" started this game. */
     static final String EXTRA_AUTOSTART = "autostart";
+    /** The CONQUISTAS page's test: achievement ids to unlock after boot, or "reset" (AchTest). */
+    static final String EXTRA_ACH_TEST = "achtest";
 
     private TouchPad pad;
     private FpsView fps;
-    private PauseView pause;
-    private OptionsView options;
+    private PauseMenu pause;
     private EditorView editor;
+    private MenuArt art;
+    private final Online online = new Online();
+    private final Handler ui = new Handler(Looper.getMainLooper());
     private long foregroundSince;
-    private boolean autoStarted;
-    /** The restart-only values the running game started with (Options marks a change RESTART). */
-    private String startMovies, startScale;
+    private boolean autoStarted, opening;
+    /** the pause holds the game thread (SDL's pause) */
+    private boolean held;
+    /** the restart-only values the running game started with (the pause's REINICIAR badge) */
+    private final Map<String, String> started = new HashMap<>();
+    private String stick = "";
 
     @Override
     protected String[] getLibraries() { return new String[] {"SDL3", "main"}; }
@@ -64,11 +81,15 @@ public class GameActivity extends SDLActivity implements TouchPad.SettingsListen
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        startMovies = Settings.get(this, "movies");
-        startScale = Settings.get(this, "scale");
-        setenv("USF_NO_MOVIES", "false".equals(startMovies) ? "1" : null);
+        for (String k : MenuPages.RESTART) started.put(k, Settings.get(this, k));
+        File data = new GameFiles(this).saveDir();
+        setenv("USF_NO_MOVIES", "false".equals(started.get("movies")) ? "1" : null);
         setenv("USF_LINES", String.valueOf(Settings.lines(this)));
         for (String[] e : Graphics.env(this)) setenv(e[0], e[1]);   /* Options, Graphics (Graphics.java) */
+        for (String[] e : Online.env(this, data)) setenv(e[0], e[1]);
+        String test = getIntent().getStringExtra(EXTRA_ACH_TEST);
+        setenv("USF_ACH_RESET", "reset".equals(test) ? "1" : null);
+        setenv("USF_ACH_TEST", test != null && !test.equals("reset") ? test : null);
         super.onCreate(savedInstanceState);
         if (mLayout == null) return;                // SDL failed to load and is showing its error dialog
         pad = new TouchPad(this);
@@ -79,10 +100,9 @@ public class GameActivity extends SDLActivity implements TouchPad.SettingsListen
         mLayout.addView(overlay, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         fps = new FpsView(this);
         overlay.addView(fps, new FrameLayout.LayoutParams(-1, -1));
-        pause = new PauseView(this, this);
+        art = new MenuArt(this);
+        pause = new PauseMenu(this, art, this);
         overlay.addView(pause, new FrameLayout.LayoutParams(-1, -1));
-        options = new OptionsView(this, true, this);
-        overlay.addView(options, new FrameLayout.LayoutParams(-1, -1));
         editor = new EditorView(this, this);
         overlay.addView(editor, new FrameLayout.LayoutParams(-1, -1));
         ((InputManager) getSystemService(INPUT_SERVICE)).registerInputDeviceListener(this, null);
@@ -90,19 +110,43 @@ public class GameActivity extends SDLActivity implements TouchPad.SettingsListen
         PerfLog.sessionStarted(this);
         PerfLog.start(Game.manifest(this).perfTag);
         autoStarted = getIntent().getBooleanExtra(EXTRA_AUTOSTART, false);
+        online.start(this);
+        ui.postDelayed(sampler, 2000);
+        loadArt();
     }
+
+    /** The pause's pictures (MenuArt.PAUSE, ~15 MB), decoded on a worker once the game is loading: the first pause
+     *  then opens at once. Without them (no art made yet) the pause is drawn plain. */
+    private void loadArt() {
+        final File dir = new File(getFilesDir(), "launcher_art");
+        Thread t = new Thread(() -> {
+            try { Thread.sleep(3000); } catch (InterruptedException e) { return; }
+            if (dir.isDirectory()) art.load(this, dir, true);
+            ui.post(() -> { editor.look(art, false); pause.invalidate(); });
+        }, "pause-art");
+        t.setPriority(Thread.MIN_PRIORITY);
+        t.start();
+    }
+
+    private final Runnable sampler = new Runnable() {
+        @Override public void run() { online.sample(); ui.postDelayed(this, 2000); }
+    };
 
     /** What applies at once: the touch pad (shown, hidden with a controller, opacity, size, positions) and the counter. */
     private void applyLive() {
         if (pad == null) return;
-        boolean controller = false;
-        for (int id : InputDevice.getDeviceIds())
-            if (isController(InputDevice.getDevice(id))) controller = true;
-        boolean show = TouchLayout.visible(this) && !(controller && TouchLayout.autoHide(this)) && !pause.isOpen() && !options.isOpen() && !editor.isOpen();
-        pad.setVisibility(show ? View.VISIBLE : View.GONE);
+        pad.setVisibility(padShown() && !pause.isOpen() && !editor.isOpen() ? View.VISIBLE : View.GONE);
         pad.applyPreferences();
         String f = Settings.get(this, "fps");
         fps.setMode(f.equals("full") ? 2 : f.equals("simple") ? 1 : 0);
+    }
+
+    /** On-screen controls on, unless a controller is connected and "Hide with a controller" is on. */
+    private boolean padShown() {
+        boolean controller = false;
+        for (int id : InputDevice.getDeviceIds())
+            if (isController(InputDevice.getDevice(id))) controller = true;
+        return TouchLayout.visible(this) && !(controller && TouchLayout.autoHide(this));
     }
 
     /** A real controller: a gamepad with sticks, or with the A and B buttons. Phones' own sensors can claim the gamepad
@@ -136,57 +180,107 @@ public class GameActivity extends SDLActivity implements TouchPad.SettingsListen
         foregroundSince = 0;
     }
 
-    // ---- The pause (PauseView.Host) ----
+    // ---- Holding the game while the pause is up (SDL's own pause: SDL_PumpEvents waits, the sound stops) ----
+
+    private void hold(boolean on) {
+        if (on == held) return;
+        held = on;
+        mNextNativeState = on ? NativeState.PAUSED : NativeState.RESUMED;
+        if (!on) mIsResumedCalled = true;
+        handleNativeState();
+        Log.i(TAG, on ? "pause: the game is held" : "pause: the game runs again");
+    }
+
+    /** the activity coming back (onResume) must not let the game run under the pause */
+    @Override
+    protected void resumeNativeThread() {
+        if (held) { mIsResumedCalled = true; return; }
+        super.resumeNativeThread();
+    }
+
+    // ---- The pause (PauseMenu.Host) ----
 
     @Override
     public void onOpenSettings() { openPause(); }
 
     private void openPause() {
-        if (pause == null || pause.isOpen() || options.isOpen() || editor.isOpen()) return;
+        if (pause == null || pause.isOpen() || editor.isOpen() || opening) return;
+        opening = true;
         if (pad != null) pad.releaseAll();
-        pause.open();
-        applyLive();
+        final boolean match = online.inMatch();
+        pause.frame.take(mSurface, ok -> {
+            opening = false;
+            if (!match) hold(true);
+            else Log.i(TAG, "pause: an online match is on, the game keeps running");
+            pause.open();
+            applyLive();
+        });
     }
 
-    @Override
-    public void onPauseItem(String key) {
-        switch (key) {
-            case "resume": pause.close(); applyLive(); break;
-            case "poptions": pause.close(); options.open(); break;
-            case "pedit": pause.close(); editor.open(); applyLive(); break;
-            case "prestart": leaveGame(true); break;
-            case "phome": leaveGame(false); break;
-            default: break;
-        }
-    }
+    @Override public void resumeGame() { hold(false); applyLive(); }
 
-    @Override
-    public boolean restartNeeded() {
-        return !Settings.get(this, "movies").equals(startMovies) || !Settings.get(this, "scale").equals(startScale);
-    }
-
-    // ---- In-game Options (OptionsView.Host) and the editor ----
-
-    @Override public void onAction(String key) {
-        if (key.equals("edit")) { options.setVisibility(View.GONE); editor.open(); }
-        else if (key.equals("reset")) { TouchLayout.reset(this); applyLive(); }
-    }
-
-    @Override public void onChanged(String key) { applyLive(); pause.invalidate(); }
-
-    @Override public void onClose() { pause.open(); }
-
-    @Override public String external(String key) { return null; }
-
-    @Override public String started(String key) { return key.equals("movies") ? startMovies : key.equals("scale") ? startScale : null; }
+    @Override public void openEditor() { editor.open(); }
 
     @Override public void onEditorClosed(boolean saved) {
         if (pad != null) pad.applyPreferences();
-        pause.open();
-        applyLive();
+        pause.editDone(saved);
     }
 
+    @Override
+    public void leave(String kind) {
+        if (kind.equals("quit")) quit();
+        else leaveGame(kind.equals("restart"));
+    }
+
+    @Override public void changed(String key) { applyLive(); }
+
+    @Override public void askText(String key) { TextAsk.row(this, art, key, () -> pause.textChanged(key)); }
+
+    @Override public void resetPositions() { TouchLayout.reset(this); applyLive(); }
+
+    @Override
+    public boolean drawPad(Canvas c) {
+        if (pad == null || !padShown()) return false;
+        if (pad.getWidth() != mLayout.getWidth() || pad.getHeight() != mLayout.getHeight())
+            pad.layout(0, 0, mLayout.getWidth(), mLayout.getHeight());   /* hidden since the start: never laid out */
+        pad.draw(c);
+        return true;
+    }
+
+    @Override
+    public Map<String, String> info() {
+        Map<String, String> m = new HashMap<>();
+        m.put("netip", Online.shownAddresses(this));
+        return m;
+    }
+
+    @Override public String started(String key) { return started.get(key); }
+
     // ---- Keys: the open screen takes them all; otherwise BACK and Guide open the pause ----
+
+    /** The pause's name for a key (as the launcher's), or null for one it does not use. */
+    private static String keyName(int code) {
+        switch (code) {
+            case KeyEvent.KEYCODE_DPAD_UP: case KeyEvent.KEYCODE_W: return "up";
+            case KeyEvent.KEYCODE_DPAD_DOWN: case KeyEvent.KEYCODE_S: return "down";
+            case KeyEvent.KEYCODE_DPAD_LEFT: case KeyEvent.KEYCODE_A: return "left";
+            case KeyEvent.KEYCODE_DPAD_RIGHT: case KeyEvent.KEYCODE_D: return "right";
+            case KeyEvent.KEYCODE_BUTTON_A: case KeyEvent.KEYCODE_DPAD_CENTER: case KeyEvent.KEYCODE_ENTER:
+            case KeyEvent.KEYCODE_NUMPAD_ENTER: case KeyEvent.KEYCODE_SPACE: return "ok";
+            case KeyEvent.KEYCODE_BUTTON_B: case KeyEvent.KEYCODE_BACK: case KeyEvent.KEYCODE_ESCAPE: case KeyEvent.KEYCODE_DEL: return "back";
+            case KeyEvent.KEYCODE_BUTTON_X: case KeyEvent.KEYCODE_X: return "def";
+            case KeyEvent.KEYCODE_BUTTON_L1: case KeyEvent.KEYCODE_Q: case KeyEvent.KEYCODE_PAGE_UP: return "prev";
+            case KeyEvent.KEYCODE_BUTTON_R1: case KeyEvent.KEYCODE_E: case KeyEvent.KEYCODE_PAGE_DOWN: return "next";
+            case KeyEvent.KEYCODE_BUTTON_START: case KeyEvent.KEYCODE_BUTTON_MODE: case KeyEvent.KEYCODE_BUTTON_SELECT:
+            case KeyEvent.KEYCODE_P: case KeyEvent.KEYCODE_F1: return "start";
+            default: return null;
+        }
+    }
+
+    private void input(String name) {
+        if (editor.isOpen()) editor.input(name);
+        else if (pause.isOpen()) pause.input(name);
+    }
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
@@ -194,8 +288,12 @@ public class GameActivity extends SDLActivity implements TouchPad.SettingsListen
         if (pause == null || k == KeyEvent.KEYCODE_VOLUME_UP || k == KeyEvent.KEYCODE_VOLUME_DOWN) return super.dispatchKeyEvent(e);
         boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
         if (editor.isOpen()) { if (down) editor.onKey(k); return true; }
-        if (options.isOpen()) { if (down) options.onKey(k); return true; }
-        if (pause.isOpen()) { if (down && e.getRepeatCount() == 0) pause.onKey(k); return true; }
+        if (pause.isOpen() || opening) {
+            String name = keyName(k);
+            boolean move = "up".equals(name) || "down".equals(name) || "left".equals(name) || "right".equals(name);
+            if (down && name != null && (e.getRepeatCount() == 0 || move)) pause.input(name);
+            return true;                                          /* nothing reaches the game while paused */
+        }
         if (k == KeyEvent.KEYCODE_BUTTON_MODE || k == KeyEvent.KEYCODE_BACK) {
             if (down && e.getRepeatCount() == 0) openPause();
             return true;
@@ -203,30 +301,37 @@ public class GameActivity extends SDLActivity implements TouchPad.SettingsListen
         return super.dispatchKeyEvent(e);
     }
 
-    private int lastStick;
+    /** The left stick and the hat as the D-pad while the pause or the editor is up: once, then after 380 ms every
+     *  90 ms (the editor: 30) while held. */
+    private final Runnable stickRepeat = new Runnable() {
+        @Override public void run() {
+            if (stick.isEmpty()) return;
+            input(stick);
+            ui.postDelayed(this, editor.isOpen() ? 30 : 90);
+        }
+    };
 
     @Override
     public boolean dispatchGenericMotionEvent(MotionEvent e) {
-        boolean menu = pause != null && (pause.isOpen() || options.isOpen() || editor.isOpen());
+        boolean menu = pause != null && (pause.isOpen() || editor.isOpen());
         if (!menu) return super.dispatchGenericMotionEvent(e);
         if ((e.getSource() & InputDevice.SOURCE_JOYSTICK) != 0 && e.getAction() == MotionEvent.ACTION_MOVE) {
             float y = e.getAxisValue(MotionEvent.AXIS_Y), hy = e.getAxisValue(MotionEvent.AXIS_HAT_Y);
             float x = e.getAxisValue(MotionEvent.AXIS_X), hx = e.getAxisValue(MotionEvent.AXIS_HAT_X);
-            int code = y < -.6f || hy < -.5f ? KeyEvent.KEYCODE_DPAD_UP : y > .6f || hy > .5f ? KeyEvent.KEYCODE_DPAD_DOWN
-                    : x < -.6f || hx < -.5f ? KeyEvent.KEYCODE_DPAD_LEFT : x > .6f || hx > .5f ? KeyEvent.KEYCODE_DPAD_RIGHT : 0;
-            if (code != lastStick && code != 0) {
-                if (options.isOpen()) options.onKey(code); else if (pause.isOpen()) pause.onKey(code);
+            String d = y < -.6f || hy < -.5f ? "up" : y > .6f || hy > .5f ? "down" : x < -.6f || hx < -.5f ? "left" : x > .6f || hx > .5f ? "right" : "";
+            if (!d.equals(stick)) {
+                stick = d;
+                ui.removeCallbacks(stickRepeat);
+                if (!d.isEmpty()) { input(d); ui.postDelayed(stickRepeat, 380); }
             }
-            lastStick = code;
         }
         return true;
     }
 
     @Override
     public void onBackPressed() {
-        if (editor != null && editor.isOpen()) editor.onKey(KeyEvent.KEYCODE_BACK);
-        else if (options != null && options.isOpen()) options.close();
-        else if (pause != null && pause.isOpen()) onPauseItem("resume");
+        if (editor != null && editor.isOpen()) editor.input("back");
+        else if (pause != null && pause.isOpen()) pause.input("back");
         else openPause();
     }
 
@@ -235,18 +340,35 @@ public class GameActivity extends SDLActivity implements TouchPad.SettingsListen
         endForeground();
         PerfLog.saveSession(this);
         PerfLog.stop();
+        online.stop();
         LauncherActivity.clearAutoStartMark(this);
         startActivity(new Intent(this, RestartActivity.class)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             .putExtra(RestartActivity.EXTRA_PID, android.os.Process.myPid())
             .putExtra(LauncherActivity.EXTRA_PLAY, play)
             .putExtra(LauncherActivity.EXTRA_HOME, !play));
-        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
-            () -> android.os.Process.killProcess(android.os.Process.myPid()), 400);
+        ui.postDelayed(() -> android.os.Process.killProcess(android.os.Process.myPid()), 400);
+    }
+
+    /** SAIR DO JOGO: the game and the app close (the process ends: the native game cannot be unloaded). */
+    private void quit() {
+        endForeground();
+        PerfLog.saveSession(this);
+        PerfLog.stop();
+        online.stop();
+        LauncherActivity.clearAutoStartMark(this);
+        finishAndRemoveTask();
+        ui.postDelayed(() -> android.os.Process.killProcess(android.os.Process.myPid()), 300);
     }
 
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
+        if (hasFocus && held) {                                   /* back from the text dialog: the game stays held */
+            mHasFocus = true;
+            nativeFocusChanged(true);
+            hideSystemBars();
+            return;
+        }
         super.onWindowFocusChanged(hasFocus);
         if (!hasFocus && pad != null) pad.releaseAll();
         if (hasFocus) hideSystemBars();
@@ -268,12 +390,16 @@ public class GameActivity extends SDLActivity implements TouchPad.SettingsListen
         endForeground();
         PerfLog.saveSession(this);
         if (pad != null) pad.releaseAll();
+        stick = "";
+        ui.removeCallbacks(stickRepeat);
         super.onPause();
     }
 
     @Override
     protected void onDestroy() {
         ((InputManager) getSystemService(INPUT_SERVICE)).unregisterInputDeviceListener(this);
+        ui.removeCallbacks(sampler);
+        online.stop();
         super.onDestroy();
     }
 }

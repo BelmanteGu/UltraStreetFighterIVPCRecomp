@@ -99,6 +99,7 @@ public class LauncherActivity extends Activity implements EditorView.Host {
         root.setBackgroundColor(0xFF000000);
         root.addView(menu, new FrameLayout.LayoutParams(-1, -1));
         editor = new EditorView(this, this);
+        editor.look(art, true);
         root.addView(editor, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
         hideSystemBars(root);
@@ -188,12 +189,19 @@ public class LauncherActivity extends Activity implements EditorView.Host {
         return null;
     }
 
-    void startGame() {
+    void startGame() { startGame(null); }
+
+    /** achTest: the CONQUISTAS page's test (AchTest: ids to unlock, or "reset"), null for a plain game */
+    void startGame(String achTest) {
         if (started || cannotPlay() != null) return;
         started = true;
-        startActivity(new Intent(this, GameActivity.class).putExtra(GameActivity.EXTRA_AUTOSTART, autoLaunching));
+        startActivity(new Intent(this, GameActivity.class).putExtra(GameActivity.EXTRA_AUTOSTART, autoLaunching)
+                .putExtra(GameActivity.EXTRA_ACH_TEST, achTest));
         finish();                                                           /* the app icon then goes back to the game */
     }
+
+    /** the game's pictures and fonts (the text dialog uses its fonts) */
+    MenuArt art() { return art; }
 
     // ---- The touch layout editor (Controls, Button positions) ----
 

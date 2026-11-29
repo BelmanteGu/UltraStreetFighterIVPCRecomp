@@ -10,14 +10,16 @@ import java.util.Map;
 
 /**
  * The launcher's pages and their rows (docs/mockups/launcher-game.js's PAGES, with the Android statistics the web
- * launcher showed): Options' GRÁFICOS / JOGO / CONTROLES / SAVES / SOBRE, and the main menu's CONQUISTAS,
- * ESTATÍSTICAS and ARQUIVOS DO JOGO. A row is a toggle, a choice, a range (by 5), an action (the host does it) or
- * an info line (the host's value). The values are the app's own (Settings.java, Graphics.java, TouchLayout), read
- * and written at each change, so the game and its in-game Options see them.
+ * launcher showed): Options' GRÁFICOS / JOGO / CONTROLES / ONLINE / SAVES / SOBRE, and the main menu's CONQUISTAS,
+ * ESTATÍSTICAS and ARQUIVOS DO JOGO. A row is a toggle, a choice, a range (by 5), an action (the host does it), a
+ * text (the host asks for it: the online name, the other player's address) or an info line (the host's value). The
+ * values are the app's own (Settings.java, Graphics.java, TouchLayout), read and written at each change, so the game
+ * and its pause see them. The pause (docs/mockups/pause-game.js) shows the pages of IN_GAME without the rows that
+ * only mean something before the game starts (HOME_ONLY); RESTART are the rows that apply when the game starts.
  * What it does not do: wrap a value around (the game's < > arrows stop at the ends, as the mock-up's do), or draw.
  */
 final class MenuPages {
-    enum Type { TOGGLE, CHOICE, RANGE, ACTION, INFO }
+    enum Type { TOGGLE, CHOICE, RANGE, ACTION, TEXT, INFO }
 
     static final class Row {
         final String key, pt, en, dpt, den;
@@ -40,7 +42,13 @@ final class MenuPages {
         Page(String title) { this.title = title; }
     }
 
-    static final String[] OPT = {"gfx", "game", "ctl", "saves", "about"};
+    static final String[] OPT = {"gfx", "game", "ctl", "net", "saves", "about"};
+    /** the pause's pages (pause-game.js's OPT_PAGES, with ONLINE) */
+    static final String[] IN_GAME = {"gfx", "game", "ctl", "net"};
+    /** rows that only apply when the game starts: changed during a game, they get the REINICIAR badge in the pause */
+    static final java.util.Set<String> RESTART = new java.util.HashSet<>(java.util.Arrays.asList("movies", "scale", "gmode", "gdriver",
+            "gshadow", "gsoft", "gblur", "gdof", "gparticle", "gmodel", "gstage", "glean", "net", "netname", "netpeer"));
+    private static final java.util.Set<String> HOME_ONLY = new java.util.HashSet<>(java.util.Collections.singletonList("autostart"));
     static final String[][] MENU = {{"m_play", "d_play"}, {"m_opts", "d_opts"}, {"m_ach", "d_ach"}, {"m_stats", "d_stats"},
         {"m_files", "d_files"}, {"m_about", "d_about"}, {"m_quit", "d_quit"}};
     static final Map<String, Page> PAGES = new LinkedHashMap<>();
@@ -56,6 +64,7 @@ final class MenuPages {
     private static void choice(String key, String pt, String en, String dpt, String den, String... vals) { row(key, Type.CHOICE, pt, en, dpt, den).vals = vals; }
     private static void toggle(String key, String pt, String en, String dpt, String den) { row(key, Type.TOGGLE, pt, en, dpt, den); }
     private static void action(String key, String pt, String en, String dpt, String den, String caption) { row(key, Type.ACTION, pt, en, dpt, den).x = caption; }
+    private static void text(String key, String pt, String en, String dpt, String den, String empty) { row(key, Type.TEXT, pt, en, dpt, den).x = empty; }
     private static void info(String key, String pt, String en, String dpt, String den, String kind) { row(key, Type.INFO, pt, en, dpt, den).x = kind; }
     private static void range(String key, String pt, String en, String dpt, String den, int min, int max) {
         Row r = row(key, Type.RANGE, pt, en, dpt, den);
@@ -68,7 +77,8 @@ final class MenuPages {
         for (String[] s : sc) SCALES.put(s[0], s[1]);
         /* the app's defaults (X), where they differ from the mock-up's: LauncherBridge's list */
         String[][] def = {{"lang", "auto"}, {"movies", "true"}, {"fps", "off"}, {"autostart", "false"}, {"touch", "true"}, {"hide", "true"},
-            {"opacity", "100"}, {"size", "100"}, {"haptics", "true"}, {"letters", "true"}};
+            {"opacity", "100"}, {"size", "100"}, {"haptics", "true"}, {"letters", "true"},
+            {"net", "true"}, {"netname", ""}, {"netpeer", ""}};
         for (String[] d : def) DEF.put(d[0], d[1]);
 
         page("gfx", "o_gfx");
@@ -100,6 +110,16 @@ final class MenuPages {
         toggle("haptics", "VIBRAÇÃO", "VIBRATION", "Uma vibração curta a cada toque.", "A short vibration on each press.");
         toggle("letters", "LETRAS DO XBOX", "XBOX LETTERS", "Mostra qual botão do Xbox é cada um (X Y RB LB / A B RT LT),\ncomo nas dicas do jogo.", "Show which Xbox button each one is (X Y RB LB / A B RT LT),\nas the game's hints.");
 
+        page("net", "o_net");
+        toggle("net", "ONLINE", "ONLINE", "Partidas pela rede com outro aparelho que rode o port\n(Partida Ranqueada, Partida Rápida). Desligado: só offline.",
+               "Matches over the network with another device running the port\n(Ranked Match, Quick Match). Off: offline only.");
+        text("netname", "NOME NO ONLINE", "ONLINE NAME", "Como o outro jogador vê você no lobby (até 32 letras).\nToque ou confirme para escrever.",
+             "How the other player sees you in the lobby (up to 32 letters).\nTap or confirm to type it.", "");
+        text("netpeer", "ENDEREÇO DO OUTRO JOGADOR", "OTHER PLAYER'S ADDRESS", "Opcional: o IP do outro aparelho (host ou host:porta).\nVazio: procura sozinho na rede local.",
+             "Optional: the other device's IP (host or host:port).\nEmpty: it searches the local network by itself.", "auto");
+        info("netip", "ESTE APARELHO", "THIS DEVICE", "Os endereços deste aparelho na rede: digite um deles\ndo outro lado, em Endereço do outro jogador.",
+             "This device's addresses on the network: type one of them\non the other side, in Other player's address.", "");
+
         page("saves", "o_saves");
         action("backup", "FAZER BACKUP DOS SAVES", "BACK UP SAVES", "Seu progresso em um .zip, onde quiser.", "Your progress as a .zip, anywhere.", "save");
         action("restore", "RESTAURAR SAVES", "RESTORE SAVES", "De um .zip de backup.", "From a backup .zip.", "restore");
@@ -115,6 +135,12 @@ final class MenuPages {
         info("a_count", "DESBLOQUEADAS", "UNLOCKED", "Lidas do save do jogo neste aparelho.", "Read from the game's save on this device.", "");
         info("a_last", "ÚLTIMA", "LATEST", "A conquista desbloqueada mais recente.", "The most recently unlocked achievement.", "");
         action("a_export", "EXPORTAR", "EXPORT", "As conquistas em um arquivo para outros apps.", "The achievements as a file for other apps.", "save");
+        /* tests (AchTest): the game starts and unlocks still-locked ones itself, a few seconds after boot */
+        action("a_t1", "DESBLOQUEAR 1 CONQUISTA (TESTE)", "UNLOCK 1 ACHIEVEMENT (TEST)", "Teste: abre o jogo e desbloqueia uma conquista ainda bloqueada\n(a de verdade: o save, a exportação e o aviso).", "Test: starts the game and unlocks one still-locked achievement\n(the real thing: the save, the export and the toast).", "play");
+        action("a_t3", "DESBLOQUEAR 3 (TESTE)", "UNLOCK 3 (TEST)", "Teste: três de uma vez, para ver os avisos empilhados.", "Test: three at once, to see the toasts stack.", "play");
+        action("a_t5", "DESBLOQUEAR 5 (TESTE)", "UNLOCK 5 (TEST)", "Teste: cinco de uma vez, para ver os avisos empilhados.", "Test: five at once, to see the toasts stack.", "play");
+        action("a_tall", "DESBLOQUEAR TODAS (100%) (TESTE)", "UNLOCK ALL (100%) (TEST)", "Teste: todas as que faltam, até 100%.", "Test: every one still locked, up to 100%.", "play");
+        action("a_treset", "ZERAR CONQUISTAS (TESTE)", "RESET ACHIEVEMENTS (TEST)", "Teste: abre o jogo com todas as conquistas bloqueadas de novo\n(o save do jogo continua).", "Test: starts the game with every achievement locked again\n(the game's save stays).", "reset");
 
         page("stats", "m_stats");
         info("s_time", "TEMPO DE JOGO", "PLAY TIME", "O tempo com o jogo aberto neste aparelho.", "The time with the game open on this device.", "");
@@ -135,7 +161,17 @@ final class MenuPages {
 
     static boolean isOpt(String id) { for (String s : OPT) if (s.equals(id)) return true; return false; }
 
-    /** The value shown between the arrows; info rows take the host's (info, already upper case where it should be). */
+    /** A page's rows; in the game (the pause) without the ones that only matter before it starts. */
+    static List<Row> rows(String id, boolean inGame) {
+        List<Row> all = PAGES.get(id).rows;
+        if (!inGame) return all;
+        List<Row> out = new ArrayList<>();
+        for (Row r : all) if (!HOME_ONLY.contains(r.key)) out.add(r);
+        return out;
+    }
+
+    /** The value shown between the arrows; info rows take the host's (info, already upper case where it should be); a
+     *  text its own words, or the row's word for empty (AUTOMÁTICO). */
     static String shown(Context c, Row r, Map<String, String> info) {
         String v = Settings.get(c, r.key);
         switch (r.type) {
@@ -143,6 +179,7 @@ final class MenuPages {
             case CHOICE: return r.key.equals("scale") ? (SCALES.containsKey(v) ? SCALES.get(v) : v) : MenuText.get(c, v);
             case RANGE: return v + "%";
             case ACTION: return MenuText.get(c, r.x);
+            case TEXT: return v.isEmpty() ? (r.x.isEmpty() ? "—" : MenuText.get(c, r.x)) : v;
             default: {
                 String s = info == null ? null : info.get(r.key);
                 return s != null ? s : !r.x.isEmpty() ? r.x : "—";
