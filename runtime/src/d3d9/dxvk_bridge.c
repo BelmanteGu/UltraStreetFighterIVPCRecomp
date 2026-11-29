@@ -97,6 +97,12 @@ int dxb_enabled(void) {
     static char cfg[256];
     int fps = getenv("USF_FPS") ? atoi(getenv("USF_FPS")) : 60;
     if (getenv("USF_NOVSYNC")) fps = 0;
+    int limit = fps;
+#ifdef __ANDROID__
+    /* the app got the display a mode at this rate (USF_DISPLAY_HZ, GameActivity): its vsync paces the frames, and
+     * DXVK's limiter beside it made them miss vblanks (S23: 55 fps); dxvk_present.c keeps a loose net under it */
+    if (fps > 0 && getenv("USF_DISPLAY_HZ") && abs(atoi(getenv("USF_DISPLAY_HZ")) - fps) <= 1) limit = 0;
+#endif
     /* cachedWriteOnlyBuffers: the dynamic buffers in cached system memory, not video memory mapped over PCIe. The
      * bridge copies the game's vertices into them at each draw (3 MB a frame in a race), and those writes ran at
      * about 1 GB/s into video memory (13% of the game thread); the GPU reading 3 MB a frame from RAM costs nothing. */
@@ -104,7 +110,7 @@ int dxb_enabled(void) {
      * GPU shares the RAM, so that copy doubled every texture (the Redmi 10C, 4 GB, swapped itself to 1 fps); the
      * bridge keeps its own guest copy for the game's locks. */
     snprintf(cfg, sizeof cfg, "d3d9.cachedWriteOnlyBuffers = True; d3d9.presentInterval = %d; d3d9.maxFrameRate = %d%s",
-             getenv("USF_VSYNC") && !getenv("USF_NOVSYNC") ? 1 : 0, fps > 0 ? fps : 0,
+             getenv("USF_VSYNC") && !getenv("USF_NOVSYNC") ? 1 : 0, limit > 0 ? limit : 0,
 #ifdef __ANDROID__
              "; d3d9.evictManagedOnUnlock = True"
 #else

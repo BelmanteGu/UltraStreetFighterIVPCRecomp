@@ -28,15 +28,18 @@ import java.util.Map;
 /**
  * The game: SDL3 runs libmain.so (the recompiled game + the runtime) with the game folder and the data folder as
  * arguments. Over it: the touch pad (TouchPad), the FPS counter (FpsView), the pause (PauseMenu: the approved
- * docs/mockups/pause-game.html, drawn natively with the launcher's pieces) and the button editor (EditorView).
+ * docs/mockups/pause-game.html, drawn natively with the launcher's pieces), the button editor (EditorView) and, over
+ * everything, the achievement toast (AchToastView: the runtime calls onAchievement for each unlock).
  *
  * The settings the runtime needs at start become environment variables here, before the libraries load: USF_LINES
  * (Resolution scale), USF_NO_MOVIES (Anime movies off), the graphics (Graphics.env), online play (Online.env: USF_NET,
  * USF_NET_ID, USF_NET_NAME, USF_NET_PEER) and the CONQUISTAS page's tests (AchTest).
  * The runtime also reads <data>/env.txt itself, after these (its lines win). The MENU button, BACK and a controller's
- * Guide open the pause: the game's last frame is copied (FrameShot), then the game thread is held (SDL's own pause:
- * the game and its sound stop) unless an online match is going on (the other player cannot wait), and every input
- * goes to the pause until it closes. While the game runs, the Wi-Fi multicast lock lets the LAN lobby search through.
+ * Guide open the pause: the game's last frame is copied (FrameShot) and the pause opens over the running game, every
+ * input going to it until it closes. The game is not held: SDL's own pause, used for that before, cut the sound
+ * and the game ran fast to catch up after it (the user's "past 60"); SDL pauses it only when the app leaves the
+ * screen, as SDL does. The window asks for a 60 Hz display mode (the S23's panel runs at 120: the game's 60 frames
+ * then come evenly). While the game runs, the Wi-Fi multicast lock lets the LAN lobby search through.
  */
 public class GameActivity extends SDLActivity implements TouchPad.SettingsListener, PauseMenu.Host, EditorView.Host,
         InputManager.InputDeviceListener {
@@ -50,13 +53,14 @@ public class GameActivity extends SDLActivity implements TouchPad.SettingsListen
     private FpsView fps;
     private PauseMenu pause;
     private EditorView editor;
+    private AchToastView toast;
+    /** the toasts' icons are decoded here, in order, before the card shows */
+    private final java.util.concurrent.ExecutorService icons = java.util.concurrent.Executors.newSingleThreadExecutor();
     private MenuArt art;
     private final Online online = new Online();
     private final Handler ui = new Handler(Looper.getMainLooper());
     private long foregroundSince;
     private boolean autoStarted, opening;
-    /** the pause holds the game thread (SDL's pause) */
-    private boolean held;
     /** the restart-only values the running game started with (the pause's REINICIAR badge) */
     private final Map<String, String> started = new HashMap<>();
     private String stick = "";
@@ -90,6 +94,7 @@ public class GameActivity extends SDLActivity implements TouchPad.SettingsListen
         String test = getIntent().getStringExtra(EXTRA_ACH_TEST);
         setenv("USF_ACH_RESET", "reset".equals(test) ? "1" : null);
         setenv("USF_ACH_TEST", test != null && !test.equals("reset") ? test : null);
+        prefer60Hz();
         super.onCreate(savedInstanceState);
         if (mLayout == null) return;                // SDL failed to load and is showing its error dialog
         pad = new TouchPad(this);
@@ -105,6 +110,8 @@ public class GameActivity extends SDLActivity implements TouchPad.SettingsListen
         overlay.addView(pause, new FrameLayout.LayoutParams(-1, -1));
         editor = new EditorView(this, this);
         overlay.addView(editor, new FrameLayout.LayoutParams(-1, -1));
+        toast = new AchToastView(this);
+        overlay.addView(toast, new FrameLayout.LayoutParams(-1, -1));
         ((InputManager) getSystemService(INPUT_SERVICE)).registerInputDeviceListener(this, null);
         applyLive();
         PerfLog.sessionStarted(this);
@@ -180,22 +187,41 @@ public class GameActivity extends SDLActivity implements TouchPad.SettingsListen
         foregroundSince = 0;
     }
 
-    // ---- Holding the game while the pause is up (SDL's own pause: SDL_PumpEvents waits, the sound stops) ----
+    // ---- The display at 60 Hz, the achievement toast ----
 
-    private void hold(boolean on) {
-        if (on == held) return;
-        held = on;
-        mNextNativeState = on ? NativeState.PAUSED : NativeState.RESUMED;
-        if (!on) mIsResumedCalled = true;
-        handleNativeState();
-        Log.i(TAG, on ? "pause: the game is held" : "pause: the game runs again");
+    /** The panel's mode at this resolution closest to 60 Hz (API 30+: a 120 Hz panel would show the game's 60
+     *  frames unevenly while the system chose its rate). Its rate goes to the runtime as USF_DISPLAY_HZ: at 60 the
+     *  vsync paces the game and DXVK's limiter is left off (runtime/src/d3d9/dxvk_bridge.c; both together: 55 fps). */
+    private void prefer60Hz() {
+        setenv("USF_DISPLAY_HZ", null);
+        if (android.os.Build.VERSION.SDK_INT < 30) return;
+        android.view.Display d = getDisplay();
+        if (d == null) return;
+        android.view.Display.Mode cur = d.getMode(), best = null;
+        for (android.view.Display.Mode m : d.getSupportedModes())
+            if (m.getPhysicalWidth() == cur.getPhysicalWidth() && m.getPhysicalHeight() == cur.getPhysicalHeight()
+                    && (best == null || Math.abs(m.getRefreshRate() - 60) < Math.abs(best.getRefreshRate() - 60)))
+                best = m;
+        if (best == null) return;
+        android.view.WindowManager.LayoutParams lp = getWindow().getAttributes();
+        lp.preferredDisplayModeId = best.getModeId();
+        lp.preferredRefreshRate = best.getRefreshRate();
+        getWindow().setAttributes(lp);
+        setenv("USF_DISPLAY_HZ", String.valueOf(Math.round(best.getRefreshRate())));
+        Log.i(TAG, "display mode " + best.getModeId() + ": " + best.getRefreshRate() + " Hz");
     }
 
-    /** the activity coming back (onResume) must not let the game run under the pause */
-    @Override
-    protected void resumeNativeThread() {
-        if (held) { mIsResumedCalled = true; return; }
-        super.resumeNativeThread();
+    /** The runtime's call for each new unlock (runtime/src/android_ach.c, the game thread): the texts as UTF-8, the
+     *  pack's icon path (.ppm, "" = the trophy), gold = the one that completes 100%, lang 0 pt, 1 en, 2 es. */
+    @SuppressWarnings("unused")
+    public void onAchievement(byte[] title, byte[] desc, byte[] icon, boolean gold, int lang) {
+        final java.nio.charset.Charset u = java.nio.charset.StandardCharsets.UTF_8;
+        final String t = new String(title, u), d = new String(desc, u), i = new String(icon, u);
+        Log.i(TAG, "achievement toast: " + t + (gold ? " (100%)" : ""));
+        icons.execute(() -> {
+            final android.graphics.Bitmap b = AchToastView.loadIcon(i);
+            ui.post(() -> { if (toast != null) toast.push(t, d, b, gold, lang); });
+        });
     }
 
     // ---- The pause (PauseMenu.Host) ----
@@ -210,14 +236,13 @@ public class GameActivity extends SDLActivity implements TouchPad.SettingsListen
         final boolean match = online.inMatch();
         pause.frame.take(mSurface, ok -> {
             opening = false;
-            if (!match) hold(true);
-            else Log.i(TAG, "pause: an online match is on, the game keeps running");
+            Log.i(TAG, "pause: open over the running game" + (match ? " (an online match is on)" : ""));
             pause.open();
             applyLive();
         });
     }
 
-    @Override public void resumeGame() { hold(false); applyLive(); }
+    @Override public void resumeGame() { applyLive(); }
 
     @Override public void openEditor() { editor.open(); }
 
@@ -363,12 +388,6 @@ public class GameActivity extends SDLActivity implements TouchPad.SettingsListen
 
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
-        if (hasFocus && held) {                                   /* back from the text dialog: the game stays held */
-            mHasFocus = true;
-            nativeFocusChanged(true);
-            hideSystemBars();
-            return;
-        }
         super.onWindowFocusChanged(hasFocus);
         if (!hasFocus && pad != null) pad.releaseAll();
         if (hasFocus) hideSystemBars();
@@ -400,6 +419,7 @@ public class GameActivity extends SDLActivity implements TouchPad.SettingsListen
         ((InputManager) getSystemService(INPUT_SERVICE)).unregisterInputDeviceListener(this);
         ui.removeCallbacks(sampler);
         online.stop();
+        icons.shutdownNow();
         super.onDestroy();
     }
 }

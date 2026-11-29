@@ -33,7 +33,10 @@ window system), loaded at run time from `private/dxvk/libdxvk_d3d9.so` (`USF_DXV
 sh tools/build_dxvk.sh             # private/deps/dxvk (v3.1.1) -> private/dxvk/libdxvk_d3d9.so
 ```
 
-`USF_FPS=n` sets DXVK's frame limiter (default 60, 0 = uncapped), `USF_VSYNC=1` adds vsync.
+`USF_FPS=n` sets DXVK's frame limiter (default 60, 0 = uncapped), `USF_VSYNC=1` adds vsync. On Android the app asks
+for a 60 Hz display mode and passes its rate as `USF_DISPLAY_HZ`: at the same rate as `USF_FPS` the vsync paces the
+game and DXVK's limiter is off; the runtime also lets no frame through sooner than 0.9 / `USF_FPS` s after the
+previous one (a loose net; `USF_FPS=0` or `USF_NOVSYNC` turn it off).
 
 Keyboard (player 1): arrows or WASD move, U I O = light / medium / heavy punch, J K L = light / medium / heavy kick,
 Enter = Start, Backspace / Esc = Back, Q / E = 3 punches / 3 kicks. Controllers work through SDL3.
@@ -194,6 +197,7 @@ through SDL3.
 | `USF_ACH_TEST=ACH_ID_X,ACH_ID_Y` | unlock these through the game's own unlock, `USF_ACH_TEST_MS` (default 4000) ms after the stats arrived (tests) |
 | `USF_ACH_RESET=1` | start with no achievement unlocked (tests) |
 | `USF_REDUCED_MOTION=1` | the toast without slide and icon pop: 200 ms fades (the system's "reduce motion") |
+| `USF_ACH_TOAST=runtime` | Android: the runtime draws the toast into the game's frame as on the PC (default: the app's `AchToastView` draws it at the screen's resolution and the runtime touches nothing) |
 | `USF_FONT_DIR=dir` | where the toast's `Poppins-Regular.ttf` / `Poppins-SemiBold.ttf` are (default: `fonts/` beside the binary, the repository's `runtime/assets/fonts/`, the APK's `assets/fonts/`) |
 | `USF_SHOT=toast+24` | captures counted in frames from the first toast drawn (the runtime event `toast`) |
 | `USF_INPUT_CMD=file` | a remote control for tests: each line added to the file presses those `USF_INPUT` letters (`A`, `D`, `S`...) for 6 frames; `SHOT` captures the next frame into `USF_SHOT_DIR` (on Android: a file in the data folder, written with `adb shell`) |
@@ -223,8 +227,8 @@ own data folders (`USF_DATA`). Over the Internet only with a forwarded UDP port 
 
 ### Achievements and the export for other apps
 
-The game's achievements are kept in `<data>/achievements/state.json` and shown as a toast at the top right when
-one unlocks, in the look of the Station-Z visual guide (up to 3 stacked, then "+N", the 100% one in gold). Names,
+The game's achievements are kept in `<data>/achievements/state.json` and shown as a toast at the top centre when
+one unlocks (PC: the runtime, 1.3 x the guide's measure; Android: the app, at the screen's resolution), in the look of the Station-Z visual guide (up to 3 stacked, then "+N", the 100% one in gold). Names,
 descriptions and icons come from the user's own Steam: the schema
 `~/.local/share/Steam/appcache/stats/UserGameStatsSchema_45760.bin` is read in place; for the icons (and for
 Android, which has no Steam), make the achievement pack once:

@@ -1,25 +1,27 @@
 /* The achievement toast, as the Station-Z visual guide draws it (GUIA-VISUAL-CONQUISTAS.md): a see-through card at
- * the top right, up to 3 stacked, then one compact "+N achievements unlocked", and the 100% one in gold.
+ * the top centre (the guide's centred option), up to 3 stacked, then one compact "+N achievements unlocked", and the
+ * 100% one in gold. On Android the app draws it instead, at the screen's resolution (android_ach.c, AchToastView).
  *
  * What it does: steam_stats.c calls ach_toast_push at the game's StoreStats (one call per new unlock, the one that
  * completes 100% flagged gold). Each toast gets a slot in the stack: it enters 500 ms after the one above it, lives
  * 4640 ms (USF_REDUCED_MOTION=1: 4400) and the ones below move up when it is gone. From the fourth visible one on,
  * the rest go into a single compact card (N counts them); the gold one takes the compact card's place. Its picture
- * (ach_card.c) is drawn on the CPU when it is due, at s = screen height / 720, into one managed A8R8G8B8 texture.
+ * (ach_card.c) is drawn on the CPU when it is due, at s = 1.3 x screen height / 720 (the user wanted it bigger than the
+ * guide's measure: 819 px wide at 1080 lines), pixel for pixel, into one managed A8R8G8B8 texture.
  * Before each Present, dxb_toast_draw draws every visible toast onto the back buffer as three textured quads (card,
  * icon, time bar) in one DrawPrimitiveUP, premultiplied alpha blending, fixed-function pipeline. The game's states
  * are kept by a state block recorded once with exactly the states we set (Capture before, Apply after) plus the
  * render targets and depth buffer, saved and put back by hand (state blocks do not hold them).
- * The timeline (ms): 0 slides 40 px in from the right while fading in, 320 ms, cubic-bezier(0.2, 0.9, 0.3, 1.2);
+ * The timeline (ms): 0 slides 24 px down into place while fading in (the guide's centred entry), 320 ms, cubic-bezier(0.2, 0.9, 0.3, 1.2);
  * 120 the icon grows from 60% to 100% in 420 ms, cubic-bezier(0.3, 1.6, 0.5, 1.0); 320 the bar shrinks from full
  * to nothing in 4000 ms, linear; 4400 rises 8 px and fades out in 240 ms, ease-in; 4640 gone. Reduced motion: no
  * slide and no pop, 200 ms fades. The clock is the wall clock: a paused game does not hold it.
  * Switches: (no footer: see footer_mode),
- * USF_REDUCED_MOTION=1; the language follows the achievements' (USF_ACH_LANG / the system's): pt, es, else en.
+ * USF_REDUCED_MOTION=1, USF_ACH_TOAST=runtime (Android: this toast, not the app's); the language follows the achievements' (USF_ACH_LANG / the system's): pt, es, else en.
  * The first toast drawn is the runtime event "toast", so captures can count from it (USF_SHOT="toast+24,toast+150").
  * Cost: one atomic read per frame when no toast is shown; while one is, ~40 state calls and one draw per frame.
  * What it does not do: the guide's blur of the picture behind the card (its no-blur fallback: 88% glass), sound,
- * vibration, the centred position.
+ * vibration, the top-right position.
  */
 #include <math.h>
 #include <pthread.h>
@@ -33,6 +35,7 @@
 #include "../ach.h"
 
 uint32_t usf_ms(void);
+int usf_app_toast(const char *title, const char *desc, const char *icon, int gold, int lang);   /* android_ach.c */
 
 #define NSLOT 8
 #define STAGGER 500u
@@ -70,6 +73,7 @@ static int lang(void) {
 
 /* ---- the stack (any thread) ---- */
 void ach_toast_push(const char *title, const char *desc, const char *icon_ppm, int gold) {
+    if (usf_app_toast(title, desc, icon_ppm, gold, lang())) { usf_input_event("toast"); return; }   /* Android: the app's */
     pthread_mutex_lock(&mu);
     uint32_t now = usf_ms(), last = 0;
     int normal = 0, compact = -1, live = 0;
@@ -132,17 +136,17 @@ static float bezier(float x1, float y1, float x2, float y2, float x) {   /* CSS 
     float u = 1 - t;
     return 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t;
 }
-typedef struct { float alpha, dx, dy, icon, bar; } Pose;
+typedef struct { float alpha, dy, icon, bar; } Pose;
 static Pose pose(uint32_t ms) {
     float t = (float)ms;
-    Pose p = {1, 0, 0, 1, 1};
+    Pose p = {1, 0, 1, 1};
     if (reduced()) {
         p.alpha = t < 200 ? t / 200 : t > 4200 ? 1 - (t - 4200) / 200 : 1;
         p.bar = t < 200 ? 1 : 1 - (t - 200) / 4000;
     } else {
         if (t < 320) {
             float e = bezier(0.2f, 0.9f, 0.3f, 1.2f, t / 320);
-            p.dx = 40 * (1 - e);
+            p.dy = -24 * (1 - e);
             p.alpha = e;
         }
         p.icon = t < 120 ? 0.6f : 0.6f + 0.4f * bezier(0.3f, 1.6f, 0.5f, 1.0f, (t - 120) / 420);
@@ -247,10 +251,10 @@ void dxb_toast_draw(void *dev, void *chain) {
     uint32_t desc[8];
     CALL(bb, 12, U(desc), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
     int bw = (int)desc[6], bh = (int)desc[7];
-    float s = (float)bh / 720.0f;
+    float s = 1.3f * (float)bh / 720.0f;
     Vtx v[NSLOT * 18];
     int nv[NSLOT] = {0};
-    float top = roundf((float)bh * 0.035f), right = (float)bw - roundf((float)bw * 0.03f), y = top;
+    float top = roundf((float)bh * 0.035f), y = top;
     for (int i = 0; i < nslot; i++) {                     /* the stack, top down */
         Slot *t = &slots[i];
         int32_t el = (int32_t)(now - t->start);
@@ -262,7 +266,7 @@ void dxb_toast_draw(void *dev, void *chain) {
         t->placed = 1;
         Pose p = pose((uint32_t)el);
         uint32_t a8 = (uint32_t)lroundf(p.alpha * 255), col = a8 << 24 | a8 << 16 | a8 << 8 | a8;   /* premultiplied fade */
-        float cx = roundf(right - (float)c->cw + p.dx * s), cy = roundf(t->y + p.dy * s), W = (float)c->w, H = (float)c->h;
+        float cx = roundf(((float)bw - (float)c->cw) / 2), cy = roundf(t->y + p.dy * s), W = (float)c->w, H = (float)c->h;
         Vtx *q = v + i * 18;
         quad(q, cx - (float)c->mx, cy - (float)c->my, (float)c->rw, (float)c->rh, 0, 0, (float)c->rw / W, (float)c->rh / H, col);
         float isz = (float)c->isz * p.icon;

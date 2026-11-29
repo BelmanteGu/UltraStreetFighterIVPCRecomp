@@ -6,6 +6,13 @@
  * DirectShow movie (movie.c, FFmpeg) over the back buffer before it is presented: the game plays its anime movies
  * through DirectShow, which draws into the window on Windows; here the newest picture goes into an off-screen DXVK
  * surface that StretchRect scales onto the back buffer, keeping its 16:9 shape (black bars on a wider screen).
+ * On Android it also paces the presents itself, a safety net under the display's vsync and DXVK's limiter: a frame
+ * is not let through sooner than 0.9 of 1/USF_FPS s after the previous one (default 60: 15 ms; USF_FPS=0 or
+ * USF_NOVSYNC: off), the remainder slept with clock_nanosleep (no busy wait), so the game never runs past ~66 fps
+ * (the user saw "past 60" after the old SDL-held pause). Not a strict 16.7 ms: on the 60 Hz mode the app asks for
+ * (USF_DISPLAY_HZ, GameActivity) the vsync paces the frames, and a second strict clock beside it made frames miss
+ * vblanks (S23: 55 fps, worst 23 ms with DXVK's limiter on top; 60.0 with the vsync alone); the bridge then turns
+ * DXVK's limiter off (dxvk_bridge.c). On a panel left at another rate DXVK's limiter keeps the 60.
  * What it does not do: the GPU wait time (DXVK paces the frames itself: USF_FPS, default 60).
  */
 #define _GNU_SOURCE
@@ -15,6 +22,7 @@
 #include <time.h>
 #ifdef __ANDROID__
 #include <android/log.h>
+#include <errno.h>
 #endif
 
 #include "d3d9.h"
@@ -143,8 +151,32 @@ static void shot_if_wanted(void *dev, void *chain) {
     dxb_method(bb, 2)(bb, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
 }
 
+/* ---- the Android pacing (see the top) ---- */
+#ifdef __ANDROID__
+static void pace(void) {
+    static long long gap = -1, last;
+    if (gap < 0) {
+        int fps = getenv("USF_FPS") ? atoi(getenv("USF_FPS")) : 60;
+        gap = fps > 0 && !getenv("USF_NOVSYNC") ? 900000000LL / fps : 0;
+    }
+    if (!gap) return;
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    long long now = (long long)t.tv_sec * 1000000000LL + t.tv_nsec, at = last + gap;
+    if (last && at > now) {
+        struct timespec d = {(time_t)(at / 1000000000LL), (long)(at % 1000000000LL)};
+        while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &d, NULL) == EINTR) {}
+        now = at;
+    }
+    last = now;
+}
+#endif
+
 /* ---- after each Present: frame count, statistics, captures, performance hints ---- */
 void dxb_after_present(void *dev, void *chain) {
+#ifdef __ANDROID__
+    pace();
+#endif
     g_dev.frames++;
     dxb_aspect_frame_end();
 #ifdef __ANDROID__

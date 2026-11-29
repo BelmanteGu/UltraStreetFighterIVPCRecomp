@@ -3,6 +3,32 @@
 Dated entries, newest first. Each entry says what was done, what was verified (and where) and links its study and
 screenshots.
 
+## 2026-11-28: the achievement toast at the top centre, bigger and sharp (Android: drawn by the app); the pause no longer holds the game; 60 Hz pacing
+
+- **Android toast**: the runtime no longer draws it into the game's frame (the game renders at 540 lines in
+  Performance and the screen enlarges it: the card came out soft and small, and the user saw the game's picture
+  glitch under it). `runtime/src/android_ach.c` hands every unlock to `GameActivity.onAchievement` through SDL's JNI
+  (texts as UTF-8 bytes, the icon path, gold, language; one call per unlock, no device call); `AchToastView` draws
+  the guide's card (no footer, no ring) at the screen's resolution over everything, at the top centre: Poppins from
+  the APK's `assets/fonts`, the same timeline, curves and stack (3 + compact "+N", the gold one in its place),
+  reduced motion from the system's animator scale, icons from the pack (`.jpg` beside the `.ppm`, else the `.ppm`,
+  else the trophy) decoded on a worker first, no frame callbacks when idle. Size: the guide's measures times
+  max(height / 720, min(38% of the width / 420, 360 dp / 420)): on the Galaxy S23 (2340 x 1080) the card is 886 px,
+  38% of the width (the guide's own scale gave 27%); a tablet keeps the guide's size. `USF_ACH_TOAST=runtime` brings
+  the runtime's back to Android (tests).
+- **PC toast**: at the top centre (the guide's centred option: it enters 24 px down), 1.3 x the guide's measure
+  (819 px wide at 1080 lines), drawn pixel for pixel. Checked for the glitch at the main menu: captures before,
+  during and after the toast differ only inside the card's box and the menu's own animated highlight.
+- **Pause**: no longer holds the game with SDL's pause (that cut the sound and the game ran fast after it); it opens
+  over the running game as the old pause did. Not done: pausing an offline fight with the game's own Start (the
+  runtime cannot tell a fight from a menu yet).
+- **60 Hz**: the game window asks for the panel's 60 Hz mode (the S23 runs at 120) and tells the runtime
+  (`USF_DISPLAY_HZ`); then DXVK's limiter is off and the vsync paces (with both: 55 fps, worst frame 23 ms; vsync
+  alone: 59.9). The runtime keeps a loose net on Android: no frame sooner than 15 ms after the previous one.
+- Verified: PC headless (`USF_ACH_TEST`, captures at `toast+N`, main menu); Galaxy S23: 5 test unlocks (3 cards +
+  "+2"), 59.8-59.9 fps in the menus before, during and after the pause. Not verified on the device: the sound after
+  the app goes to the background and back (SDL's own path, unchanged).
+
 ## 2026-11-28: the in-game pause drawn natively (the approved mock-up) and an ONLINE settings page
 
 - **The pause** (`PauseMenu`, `PauseScreens`, over SDL's surface in `GameActivity`) is `docs/mockups/pause-game.html`
