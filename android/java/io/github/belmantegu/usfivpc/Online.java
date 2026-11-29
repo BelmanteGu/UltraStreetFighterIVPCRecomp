@@ -24,6 +24,10 @@ import java.util.List;
  * (to type on the other side), the Wi-Fi multicast lock while the game runs (phones drop LAN broadcasts without it,
  * and the lobby search is one), and whether a match is going on now (UDP packets arrive at a match's rate: the
  * pause then leaves the game running, as the other player's game cannot wait).
+ * In a Station-Z online room (the launcher asks StationOnline and hands the room here as intent extras), online play
+ * is on even when the ONLINE page has it off (entering a room is asking for it), the lobby search goes straight to the
+ * room's other members (their 10.144.0.N addresses, plus the typed address, if any: the broadcast often does not cross
+ * the room's VPN), and the lobby name is the player's Station-Z @ when no name was typed.
  * What it does not do: open any socket itself, or check that an address answers.
  */
 final class Online {
@@ -41,16 +45,40 @@ final class Online {
         return Settings.clean(m, Settings.NAME_MAX);
     }
 
-    /** The runtime's switches for this game (null value: unset). dataDir: where the runtime may have kept an id before. */
-    static List<String[]> env(Context c, File dataDir) {
+    static final String EXTRA_ROOM_PEERS = "stz_room_peers", EXTRA_ROOM_NAME = "stz_room_name";
+
+    /** Puts the Station-Z room [r] on the game's intent [i] (read back by env). */
+    static void putRoom(android.content.Intent i, br.com.stationz.cloud.StationOnline.Room r) {
+        i.putExtra(EXTRA_ROOM_PEERS, r.peersCsv());
+        if (r.name != null) i.putExtra(EXTRA_ROOM_NAME, r.name);
+    }
+
+    /**
+     * The runtime's switches for this game (null value: unset). dataDir: where the runtime may have kept an id before;
+     * game: the game's intent (the Station-Z room, when the launcher found one: putRoom).
+     */
+    static List<String[]> env(Context c, File dataDir, android.content.Intent game) {
+        String roomPeers = game == null ? null : game.getStringExtra(EXTRA_ROOM_PEERS);
+        String roomName = game == null ? null : game.getStringExtra(EXTRA_ROOM_NAME);
+        boolean inRoom = roomPeers != null;
         List<String[]> e = new ArrayList<>();
-        boolean on = "true".equals(Settings.get(c, "net"));
+        boolean on = inRoom || "true".equals(Settings.get(c, "net"));
         e.add(new String[] {"USF_NET", on ? "1" : "0"});
         e.add(new String[] {"USF_NET_ID", on ? String.valueOf(id(c, dataDir)) : null});
-        e.add(new String[] {"USF_NET_NAME", on ? Settings.get(c, "netname") : null});
-        String peer = Settings.get(c, "netpeer");
+        boolean typedName = !Settings.app(c).getString("netname", "").isEmpty();
+        String name = inRoom && !typedName && roomName != null ? Settings.clean(roomName, Settings.NAME_MAX) : Settings.get(c, "netname");
+        e.add(new String[] {"USF_NET_NAME", on ? name : null});
+        String peer = peers(Settings.get(c, "netpeer"), roomPeers);
         e.add(new String[] {"USF_NET_PEER", on && !peer.isEmpty() ? peer : null});
         return e;
+    }
+
+    /** The typed address [typed] and the room's [room] (comma-separated), without repeats; "" when neither. */
+    static String peers(String typed, String room) {
+        java.util.LinkedHashSet<String> all = new java.util.LinkedHashSet<>();
+        for (String list : new String[] {typed, room})
+            if (list != null) for (String a : list.split(",")) if (!a.trim().isEmpty()) all.add(a.trim());
+        return String.join(",", all);
     }
 
     /**

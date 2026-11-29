@@ -124,6 +124,12 @@ final class Texts {
         t("notGameShort", "No SSFIV.exe in that folder", "Essa pasta não tem o SSFIV.exe");
         t("achNone", "No achievements file yet: play once", "Ainda sem arquivo de conquistas: jogue uma vez");
         t("achSaved", "Achievements saved", "Conquistas salvas");
+        t("achPackDone", "Achievement pack imported: %d icons", "Pacote de conquistas importado: %d ícones");
+        t("achPackOther", "This is not Ultra Street Fighter IV's achievement pack (tools/achievements_pack.py --zip)",
+                "Este não é o pacote de conquistas do Ultra Street Fighter IV (tools/achievements_pack.py --zip)");
+        t("achPackBig", "The pack is too big (more than 64 MB)", "O pacote é grande demais (mais de 64 MB)");
+        t("achPackYes", "IMPORTED", "IMPORTADO");
+        t("achPackNo", "NOT IMPORTED", "NÃO IMPORTADO");
     }
 
     static final String PREFS = "usfiv_app", KEY_LANG = "lang";

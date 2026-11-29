@@ -3,6 +3,34 @@
 Dated entries, newest first. Each entry says what was done, what was verified (and where) and links its study and
 screenshots.
 
+## 2026-11-29: the Station-Z room hands its addresses to the game; the achievement pack import on Android
+
+- **Station-Z rooms**: before the game starts, the launcher asks Station-Z (`StationOnline.room`, a new class of the
+  library, copied unchanged from StationZ `sdk/android`) whether the player is in one of its online rooms. In a room,
+  `Online.env` turns online play on, puts the other members' 10.144.0.N addresses in `USF_NET_PEER` (with the typed
+  one, if any) and uses the player's Station-Z @ as the lobby name when none was typed. Why: the first test across two
+  networks (S23 on mobile data, the tablet on another Wi-Fi) found no match with Quick Match: the lobby search is a LAN
+  broadcast, which often does not cross the room's VPN.
+- **Achievement pack import** (CONQUISTAS, IMPORTAR PACOTE, `AchPack.java`): the zip of `tools/achievements_pack.py
+  --zip` into `<data>/achievements/` (pack.json must name app 45760; only the schema and plain-named .jpg/.ppm icons,
+  4 MB each, 64 MB in all; staged, then swapped in). Without it the tablet showed the ids made readable ("Unlock
+  Color"), no icons in the toast and none in Station-Z (`conquistas.json` had `"imagem": null`).
+- Verified: the APK builds (`tools/android/build_apk.sh`), `tools/check_repo.py` OK. **Not verified on a device**
+  (the devices were out for the network test): the import, and a match through a room across two networks.
+- Not committed (the owner commits).
+
+## 2026-11-29: Station-Z cloud saves in the Android port; a full online match PC vs S23 over a virtual LAN
+
+- The Station-Z library (`android/java/br/com/stationz/cloud`, 5 files, copied from the StationZ repository) and
+  `CloudLink.java`: the launcher asks the cloud before the game starts; restoring a cloud save adds back the phone's
+  achievements (union of `achievements/state.json`, earliest time). Manifest: queries, provider, gate, and the
+  save / achievements paths. Study: [stationz-cloud-2911](studies/stationz-cloud-2911.md).
+- Verified on the Galaxy S23 against the Station-Z test server: push, achievements, the conflict question, "use the
+  cloud" (both ways for achievements) and "keep this phone's".
+- A full Ranked Match PC vs S23 over EasyTier, to the result screen, the same on both sides (study section 6).
+  Screenshot: `media/m21-online-pc-s23-easytier.jpg`.
+- Not committed (the owner commits).
+
 ## 2026-11-28: the achievement toast at the top centre, bigger and sharp (Android: drawn by the app); the pause no longer holds the game; 60 Hz pacing
 
 - **Android toast**: the runtime no longer draws it into the game's frame (the game renders at 540 lines in

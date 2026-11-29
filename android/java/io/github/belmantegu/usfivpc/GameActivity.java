@@ -33,7 +33,7 @@ import java.util.Map;
  *
  * The settings the runtime needs at start become environment variables here, before the libraries load: USF_LINES
  * (Resolution scale), USF_NO_MOVIES (Anime movies off), the graphics (Graphics.env), online play (Online.env: USF_NET,
- * USF_NET_ID, USF_NET_NAME, USF_NET_PEER) and the CONQUISTAS page's tests (AchTest).
+ * USF_NET_ID, USF_NET_NAME, USF_NET_PEER, with the Station-Z room's addresses when the launcher found one) and the CONQUISTAS page's tests (AchTest).
  * The runtime also reads <data>/env.txt itself, after these (its lines win). The MENU button, BACK and a controller's
  * Guide open the pause: the game's last frame is copied (FrameShot) and the pause opens over the running game, every
  * input going to it until it closes. The game is not held: SDL's own pause, used for that before, cut the sound
@@ -90,7 +90,7 @@ public class GameActivity extends SDLActivity implements TouchPad.SettingsListen
         setenv("USF_NO_MOVIES", "false".equals(started.get("movies")) ? "1" : null);
         setenv("USF_LINES", String.valueOf(Settings.lines(this)));
         for (String[] e : Graphics.env(this)) setenv(e[0], e[1]);   /* Options, Graphics (Graphics.java) */
-        for (String[] e : Online.env(this, data)) setenv(e[0], e[1]);
+        for (String[] e : Online.env(this, data, getIntent())) setenv(e[0], e[1]);   /* + the Station-Z room */
         String test = getIntent().getStringExtra(EXTRA_ACH_TEST);
         setenv("USF_ACH_RESET", "reset".equals(test) ? "1" : null);
         setenv("USF_ACH_TEST", test != null && !test.equals("reset") ? test : null);

@@ -93,6 +93,7 @@ final class LauncherHost implements LauncherMenu.Host {
         o.put("s_avg", last != null && last.hasFrames() ? String.format(Locale.ROOT, "%.1f", last.avg) : "—");
         o.put("s_low", last != null && last.hasFrames() ? String.format(Locale.ROOT, "%.1f", last.low) : "—");
         achievements(o);
+        o.put("a_pack", Texts.get(a, AchPack.installed(a.files.saveDir()) ? "achPackYes" : "achPackNo"));
         o.put("netip", Online.shownAddresses(a));
         return o;
     }
@@ -163,6 +164,12 @@ final class LauncherHost implements LauncherMenu.Host {
                 start(i, LauncherActivity.PICK_SAVES);
                 break;
             }
+            case "a_import": {
+                Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/zip");
+                i.putExtra(Intent.EXTRA_MIME_TYPES, new String[] {"application/zip", "application/x-zip-compressed", "application/octet-stream"});
+                start(i, LauncherActivity.PICK_ACH_PACK);
+                break;
+            }
             case "diag": create("application/zip", Diagnostics.fileName(a, diagInput()), LauncherActivity.EXPORT_DIAG); break;
             case "a_export":
                 if (exported() == null) a.say(Texts.get(a, "achNone"));
@@ -202,6 +209,11 @@ final class LauncherHost implements LauncherMenu.Host {
                         .button(Texts.get(a, "restore"), () -> work(() -> a.files.restoreSaves(uri), () -> a.say(Texts.get(a, "restored"))))
                         .button(Texts.get(a, "cancel"), null).show();
                 break;
+            case LauncherActivity.PICK_ACH_PACK: {
+                final int[] icons = new int[1];
+                work(() -> icons[0] = AchPack.importZip(a, uri, a.files.saveDir()), () -> a.say(Texts.f(a, "achPackDone", icons[0])));
+                break;
+            }
             case LauncherActivity.EXPORT_DIAG: {
                 final Diagnostics.Input in = diagInput();
                 work(() -> { try (OutputStream out = open(uri)) { Diagnostics.writeZip(a, in, "", out); } }, () -> a.say(Texts.get(a, "diagSaved")));

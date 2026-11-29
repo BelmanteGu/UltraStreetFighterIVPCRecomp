@@ -134,6 +134,8 @@ final class MenuPages {
         page("ach", "m_ach");
         info("a_count", "DESBLOQUEADAS", "UNLOCKED", "Lidas do save do jogo neste aparelho.", "Read from the game's save on this device.", "");
         info("a_last", "ÚLTIMA", "LATEST", "A conquista desbloqueada mais recente.", "The most recently unlocked achievement.", "");
+        info("a_pack", "PACOTE DE CONQUISTAS", "ACHIEVEMENT PACK", "Nomes, textos e ícones das conquistas, do seu Steam.\nSem ele, só o código de cada uma e nenhum ícone.", "Names, texts and icons of the achievements, from your Steam.\nWithout it, only each one's code and no icon.", "");
+        action("a_import", "IMPORTAR PACOTE", "IMPORT PACK", "O .zip feito no PC: tools/achievements_pack.py --zip\n(também aparece no Station-Z, com os ícones).", "The .zip made on the PC: tools/achievements_pack.py --zip\n(Station-Z shows it too, with the icons).", "restore");
         action("a_export", "EXPORTAR", "EXPORT", "As conquistas em um arquivo para outros apps.", "The achievements as a file for other apps.", "save");
         /* tests (AchTest): the game starts and unlocks still-locked ones itself, a few seconds after boot */
         action("a_t1", "DESBLOQUEAR 1 CONQUISTA (TESTE)", "UNLOCK 1 ACHIEVEMENT (TEST)", "Teste: abre o jogo e desbloqueia uma conquista ainda bloqueada\n(a de verdade: o save, a exportação e o aviso).", "Test: starts the game and unlocks one still-locked achievement\n(the real thing: the save, the export and the toast).", "play");

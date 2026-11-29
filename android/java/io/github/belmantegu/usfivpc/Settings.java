@@ -18,7 +18,7 @@ final class Settings {
 
     private Settings() {}
 
-    private static SharedPreferences app(Context c) { return c.getSharedPreferences(APP, Context.MODE_PRIVATE); }
+    static SharedPreferences app(Context c) { return c.getSharedPreferences(APP, Context.MODE_PRIVATE); }
 
     /** The stored value as text (a toggle "true" / "false", a range its number, a choice its key, a text its words). */
     static String get(Context c, String key) {

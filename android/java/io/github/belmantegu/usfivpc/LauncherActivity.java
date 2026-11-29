@@ -45,6 +45,10 @@ public class LauncherActivity extends Activity implements EditorView.Host {
     static final String EXTRA_PLAY = "play";
     static final String LAUNCH_PREFS = "ds_launch", KEY_AUTOSTART_MARK = "autostart_pending";
     static final int PICK_FOLDER = 11, PICK_SAVES = 12, EXPORT_SAVES = 13, EXPORT_DIAG = 14, EXPORT_ACH = 15;
+    /** the Station-Z cloud gate (CloudLink) before the game starts */
+    static final int CLOUD = 16;
+    /** CONQUISTAS, IMPORTAR PACOTE (AchPack) */
+    static final int PICK_ACH_PACK = 17;
     private static final String TAG = "usfiv-launcher";
 
     GameFiles files;
@@ -53,6 +57,8 @@ public class LauncherActivity extends Activity implements EditorView.Host {
     private MenuArt art;
     private EditorView editor;
     private boolean autoLaunching, started;
+    /** the achievement test to hand to the game once the cloud gate answers */
+    private String pendingAchTest;
     private volatile boolean artBusy, artLoaded;
     private String stick = "";
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -195,9 +201,39 @@ public class LauncherActivity extends Activity implements EditorView.Host {
     void startGame(String achTest) {
         if (started || cannotPlay() != null) return;
         started = true;
-        startActivity(new Intent(this, GameActivity.class).putExtra(GameActivity.EXTRA_AUTOSTART, autoLaunching)
-                .putExtra(GameActivity.EXTRA_ACH_TEST, achTest));
-        finish();                                                           /* the app icon then goes back to the game */
+        pendingAchTest = achTest;
+        /* Station-Z cloud saves first (CloudLink): it answers at once when Station-Z is not installed or has no plan,
+           and asks the player when the cloud's save differs, before the game reads its save. */
+        try {
+            startActivityForResult(br.com.stationz.cloud.StationCloudGate.intent(this), CLOUD);
+        } catch (RuntimeException e) {
+            Log.w(TAG, "cloud gate", e);
+            launchGame();
+        }
+    }
+
+    /**
+     * Opens the game itself (after the cloud gate). First asks Station-Z, off the UI thread, whether the player is in
+     * one of its online rooms (StationOnline: the app may check the catalog over the network): the game then gets the
+     * room's addresses (Online.env) and finds the match without anyone typing an address.
+     */
+    private void launchGame() {
+        new Thread(() -> {
+            br.com.stationz.cloud.StationOnline.Room room = null;
+            try {
+                room = br.com.stationz.cloud.StationOnline.room(this);
+            } catch (RuntimeException e) {
+                Log.w(TAG, "station room", e);
+            }
+            final br.com.stationz.cloud.StationOnline.Room r = room;
+            ui.post(() -> {
+                Intent i = new Intent(this, GameActivity.class).putExtra(GameActivity.EXTRA_AUTOSTART, autoLaunching)
+                        .putExtra(GameActivity.EXTRA_ACH_TEST, pendingAchTest);
+                if (r != null && !r.isForOtherGame(getPackageName())) Online.putRoom(i, r);
+                startActivity(i);
+                finish();                                                   /* the app icon then goes back to the game */
+            });
+        }, "station-room").start();
     }
 
     /** the game's pictures and fonts (the text dialog uses its fonts) */
@@ -309,6 +345,12 @@ public class LauncherActivity extends Activity implements EditorView.Host {
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == CLOUD) {
+            boolean restored = data != null && data.getBooleanExtra(br.com.stationz.cloud.StationCloudGate.EXTRA_RESTORED, false);
+            if (restored) CloudLink.mergeAfterRestore(this, files.saveDir());
+            launchGame();
+            return;
+        }
         Uri uri = result == RESULT_OK && data != null ? data.getData() : null;
         if (request == PICK_FOLDER) {
             if (uri != null) {
