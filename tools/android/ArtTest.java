@@ -8,8 +8,8 @@ import java.util.List;
 
 /**
  * The phone's launcher art code (LauncherArt, EmzPictures, PngWriter, SwfFonts, TtfWriter, GameFile) run on the PC:
- * reads the web launcher's HTML / CSS / JS, lists what it names and makes it from a game folder, as the app does
- * after the player picks the folder. tools/android/art_test.sh compiles it and compares the result with the Python
+ * reads the launcher mock-up's HTML / CSS / JS (they name a superset of MenuArt's list), lists what they name and
+ * makes it from a game folder, as the app does after the player picks the folder. tools/android/art_test.sh compiles it and compares the result with the Python
  * tools' (private/ui_extract, private/fonts).
  * usage: java io.github.belmantegu.usfivpc.ArtTest GAME_DIR OUT_DIR WEB_FILE...
  */

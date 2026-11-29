@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- USFIV PC Recomp for Android: the home screen (the launcher in the game's own look, docs/mockups/launcher-game.html,
-     in a WebView) picks the user's own game folder; the game runs natively (libmain.so: the recompiled game + the runtime, SDL3,
+     drawn natively: LauncherMenu) picks the user's own game folder; the game runs natively (libmain.so: the recompiled game + the runtime, SDL3,
      Vulkan 1.1). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="io.github.belmantegu.usfivpc"
@@ -44,13 +44,6 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-
-        <!-- The earlier, native home screen: opened by LauncherActivity only when the phone has no working WebView. -->
-        <activity
-            android:name=".NativeLauncherActivity"
-            android:exported="false"
-            android:screenOrientation="sensorLandscape"
-            android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|navigation" />
 
         <activity
             android:name=".GameActivity"

@@ -3,6 +3,49 @@
 Dated entries, newest first. Each entry says what was done, what was verified (and where) and links its study and
 screenshots.
 
+## 2026-11-28: the Android launcher drawn natively, like the Rayman Origins port's (no WebView)
+
+- **The look of `docs/mockups/launcher-game.html`, on a Canvas** (`LauncherMenu`, `MenuScreens`, `MenuStyle`,
+  `MenuArt`, `MenuAnim`, `MenuPages`, `MenuText`; the structure of the Rayman port's `GameMenu` / `MenuArt` /
+  `MenuStyle` / `MenuText`: a stage in the mock-up's 1080p units scaled to the screen, hit areas collected while
+  drawing, a `Host` for what the items do): the title screen (the wall and its smudges, the ULTRA logo, APERTE
+  START blinking, JOGO PRONTO as a capsule like the import button: a green tick, the words, the folder's name;
+  without a game the import box, the logo at .74 and raised, the credits at the bottom), the main
+  menu (city, glows, rays, strokes, Ryu, the brush title, barbed wire, the ULTRA badge, the red brush under the
+  selected item, the description, the hint bar), Options (wall, bushes, "Opções", the badge with the version) and
+  its pages (label < value >, LB / RB tabs, MUDAR / VOLTAR / PADRÃO), Achievements, Statistics, Game files, About
+  and the game's "now loading". Every position, size and colour is the CSS's; the game's fonts (RodinB for items,
+  Seurat DB for descriptions and hints) through `Typeface.createFromFile`.
+- **Transitions as `launcher-game-ui.js` times them** (frames at 60 fps, eased with CSS's curves): the title fades to
+  black, the city comes in, Ryu slides from the right, the flash, the strokes, then the list, the title and the
+  hints; menu <-> options through black; options -> a page: the wall pans, the rows come in; LB / RB: one page out,
+  the next in. The mock-up's pan would show the edge of the wall's part of its atlas (`option_bg_0`): here the same
+  move is zoomed from the top right corner so the wall always covers the screen.
+- **Wide screens (Hor+):** the stage is 1080 high and as wide as the screen from 16:9 up; the right-hand art and the
+  badge follow the right edge, the logo and the hints the centre, the backgrounds are stretched sideways as one
+  picture (never tiled, never more of a texture); narrower than 16:9: bars above and below (the Galaxy Tab S6 Lite).
+- **Cheap on weak phones:** pictures decoded once at the drawn size (power-of-two `inSampleSize`, the city at half:
+  the CSS blur); the CSS filters and masks put into the pictures at load; the `multiply` layers (smudges, paper) made
+  into factor maps drawn with `MODULATE` (a plain blend: `multiply` cost 5 ms a frame); the full-screen gradients
+  baked once at quarter size; the game folder and the language not read per frame. Frames only while something
+  moves: 60 a second at most during transitions, 30 for the title's slow loops, none on a still menu. The pictures
+  are released when the game starts.
+- **Input:** D-pad, left stick and hat (repeated after 380 ms, every 90 ms), A / Enter, B / Back / Esc, X (defaults),
+  LB / RB (tabs), Start; touch: an item is selected, then confirmed; the < > arrows; the tabs; the hints. Back on the
+  title screen closes the app.
+- **Retired:** the WebView home screen (`android/assets/web/.../launcher-android.js`, the web code in the APK),
+  `NativeLauncherActivity`, `HomeView`, `StatsView`; `LauncherBridge` is now `LauncherHost` (the same actions behind
+  the `Host` interface). `build_apk.sh` packs no web code and no `Imgs/` art.
+
+Verified on the Galaxy Tab S6 Lite (2026-11-28, `/sdcard/USFIV`, one run at a time): the art made on the phone (32
+files), every screen compared with the mock-up rendered in headless Chrome (title, menu, options, Graphics page,
+21:9 menu with `wm size 1080x2520` then reset: the same layout); values change and are saved (Mode -> Custom, X ->
+defaults, Language -> English at once), LB / RB and the tabs by touch, the button editor from Controls, the
+Achievements / Statistics / Game files pages with the app's values, JOGAR -> "now loading" -> `GameActivity` (stopped
+after 5 s), the home extra opening on the main menu, the plain title without a game (with and without art).
+`dumpsys gfxinfo`: title 30 fps with 13 ms of GPU a frame, the main menu's intro 19 ms a frame median (GPU 14 ms),
+no work on a still screen. (The tablet's eye comfort filter tints the screenshots.)
+
 ## 2026-11-28: the Android launcher in the game's look (the web page in a WebView, the game's art made on the phone)
 
 ![The Statistics page at 21:9, drawn with the pictures and fonts the Java code made](media/m19-android-launcher-21x9.jpg)

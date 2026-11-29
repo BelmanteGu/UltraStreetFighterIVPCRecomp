@@ -49,18 +49,18 @@ sh tools/android/build_apk.sh      # private/android/usfiv-pc.apk (aapt2, javac,
 adb install -r private/android/usfiv-pc.apk
 ```
 
-The home screen is the launcher in the game's look (below, "The launcher mock-up in the game's look") in a WebView:
-`build_apk.sh` copies `docs/mockups/launcher-game.{html,css,js}` and `launcher-game-ui.js` into the APK's
-`assets/web/docs/mockups/` with `android/assets/web/docs/mockups/launcher-android.js` (code only). **No picture or font
-of the game is in the APK:** after the player picks the game folder (title screen, ESCOLHER PASTA: the system's
-folder picker; the folder is read where it is, with "access to all files"), the app makes the ones the page names
+The home screen is the launcher in the game's look (below, "The launcher mock-up in the game's look"), drawn natively
+on a Canvas like the Rayman Origins port's launcher (no WebView, no web page in the APK): `LauncherActivity` shows
+`LauncherMenu` (screens, transitions, input), `MenuScreens` places everything as `docs/mockups/launcher-game.css`
+does (a 1080-high stage, Hor+ on wide screens), `MenuStyle` draws the text, hints and badges, `MenuArt` holds the
+game's pictures and fonts, `MenuPages` / `MenuText` the rows and texts, `LauncherHost` the actions. **No picture or
+font of the game is in the APK:** after the player picks the game folder (title screen, ESCOLHER PASTA: the system's
+folder picker; the folder is read where it is, with "access to all files"), the app makes the ones `MenuArt` lists
 into its private `files/launcher_art/` (`ui_extract/<folder>/<name>.png`, `fonts/<name>.ttf`, the same names as the
 Python tools'), once, again when the folder changes (`LauncherArt.java`: `.emz` → EMB → DXT1/3/5 → PNG;
-`fonts.gfx` → DefineFont3 → TrueType; `name.usz` copies read too). The page asks for
-`https://appassets.androidplatform.net/docs/mockups/launcher-game.html` and `LauncherActivity` answers every request
-(the page's `../../private/...` → `files/launcher_art`). Without a WebView the earlier native home screen
-(`NativeLauncherActivity`) opens; its pictures come from `Imgs/` (`Fundo.png`, `Logo.png`, `bg.mp4`) only with
-`USF_NATIVE_ART=1 sh tools/android/build_apk.sh`. The icon is taken from `Imgs/Ícone.ico` when present; that folder
+`fonts.gfx` → DefineFont3 → TrueType; `name.usz` copies read too), and decodes them at the size the screen draws
+them. Before that the title screen is drawn plain (a dark wall, the bundled OFL fonts) with the import box. The icon
+is taken from `Imgs/Ícone.ico` when present; that folder
 is not in git. **An APK built this way contains code recompiled from your game: never share it.**
 
 The art code also runs on the PC, against your Steam copy, and is compared with the Python tools' output (every

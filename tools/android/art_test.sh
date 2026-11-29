@@ -1,6 +1,6 @@
 #!/bin/sh
 # The Android launcher's art code on the PC: compiles the pure-Java part (android/.../usfivpc: LauncherArt,
-# EmzPictures, PngWriter, SwfFonts, TtfWriter, GameFile) with tools/android/ArtTest.java, makes the web launcher's
+# EmzPictures, PngWriter, SwfFonts, TtfWriter, GameFile) with tools/android/ArtTest.java, makes the launcher's
 # pictures and fonts from the Steam folder into OUT, then compares them with the Python tools' (private/ui_extract,
 # private/fonts: run tools/ui_extract.py and tools/font_extract.py first): every pixel, and every glyph's points,
 # advance and character code.

@@ -1,12 +1,9 @@
 #!/bin/sh
 # Builds the Android APK private/android/usfiv-pc.apk without Gradle: aapt2 (resources), javac + d8 (our Java and
 # SDL3's), the native libraries from tools/android/build_native.sh, zipalign and apksigner (a local debug key).
-# The home screen is the launcher in the game's own look: docs/mockups/launcher-game.{html,css,js} and
-# launcher-game-ui.js copied into assets/web/docs/mockups (code only: the game's pictures and fonts are made on the
-# phone from the player's game folder, LauncherArt.java), with android/assets/web/docs/mockups/launcher-android.js.
-# The native fallback (NativeLauncherActivity: the CoD2 / Diablo III ports' design system, android/assets/game/
-# usfiv.json) gets its art from Imgs/ (Fundo.png, Logo.png, bg.mp4: not in git) only with USF_NATIVE_ART=1, so no
-# picture of the game is in the APK by default; the app icon comes from Imgs/Ícone.ico when present.
+# The home screen is the launcher in the game's own look (docs/mockups/launcher-game.html), drawn natively by
+# LauncherMenu.java: no web page is packed, and no picture or font of the game either (they are made on the phone
+# from the player's game folder: LauncherArt.java, MenuArt.java). The app icon comes from Imgs/Ícone.ico when present.
 # usage: sh tools/android/build_apk.sh            (run tools/android/build_native.sh first)
 set -e
 SDK=${SDK:-$HOME/Android/Sdk}
@@ -16,10 +13,10 @@ JDK=${JDK:-$HOME/Documentos/Projetos/Recomps/Skullgirls/deps/jdk}
 SDL3_SRC=${SDL3_SRC:-$HOME/Documentos/Projetos/Recomps/Castlevania/private/third_party/SDL3-3.4.0}   # its Java (zlib)
 W=private/android/apk
 export PATH="$JDK/bin:$PATH"   # d8 and apksigner run on Java
-rm -rf $W; mkdir -p $W/res $W/gen $W/classes $W/compiled $W/assets/launcher
+rm -rf $W; mkdir -p $W/res $W/gen $W/classes $W/compiled $W/assets
 VERSION=1.0
 
-# the art (Capcom's: kept out of the repository) and the icon, made into Android resources
+# the icon (Capcom's art: kept out of the repository), made into Android resources
 .venv/bin/python -I - <<'EOF'
 import os
 from PIL import Image
@@ -34,22 +31,8 @@ if os.path.exists("Imgs/Ícone.ico"):
 else:
     os.makedirs(f"{out}/mipmap-mdpi", exist_ok=True)
     Image.new("RGBA", (48, 48), (200, 30, 18, 255)).save(f"{out}/mipmap-mdpi/ic_launcher.png")
-art = "private/android/apk/assets/launcher"                # what the manifest's "art" names
-native_art = os.environ.get("USF_NATIVE_ART") == "1"       # the fallback home screen's pictures: off by default
-if native_art and os.path.exists("Imgs/Fundo.png"):
-    Image.open("Imgs/Fundo.png").convert("RGB").save(f"{art}/background.jpg", quality=90)
-if native_art and os.path.exists("Imgs/Logo.png"):
-    logo = Image.open("Imgs/Logo.png").convert("RGBA")
-    logo.thumbnail((1000, 1000), Image.LANCZOS)
-    logo.save(f"{art}/logo.png")
-if native_art and os.path.exists("Imgs/bg.mp4"):                        # optional looping background video of the home screen
-    import shutil
-    shutil.copy("Imgs/bg.mp4", f"{art}/bg.mp4")
 EOF
 cp -r android/assets/* $W/assets/
-mkdir -p $W/assets/web/docs/mockups                       # the web home screen's code (no pictures, no fonts)
-cp docs/mockups/launcher-game.html docs/mockups/launcher-game.css docs/mockups/launcher-game.js docs/mockups/launcher-game-ui.js \
-  $W/assets/web/docs/mockups/
 cp -r android/res/* $W/res/
 
 $BT/aapt2 compile --dir $W/res -o $W/compiled/res.zip

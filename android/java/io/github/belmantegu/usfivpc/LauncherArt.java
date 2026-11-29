@@ -16,15 +16,16 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * The game's own pictures and fonts for the web launcher (docs/mockups/launcher-game.html), made on the phone from
- * the player's game folder into the app's private storage, under the names the page uses:
+ * The game's own pictures and fonts for the launcher (LauncherMenu, after docs/mockups/launcher-game.html), made on
+ * the phone from the player's game folder into the app's private storage, under the mock-up's names:
  * ui_extract/<folder>/<emz name>_<n>.png (tools/ui_extract.py's) and fonts/<font name>.ttf (tools/font_extract.py's).
- * What to make is read from the page's own code (its HTML, CSS and JS as shipped in the APK): every
+ * What to make is read from a text naming them (MenuArt.needs() writes its list so; the mock-up's own code reads the
+ * same, which tools/android/art_test.sh uses on the PC): every
  * "<folder>/<name>.png" written out, and every "<folder>/<name>_${...}.png" built in the JS with the numbers in its
  * ${...}; every "fonts/<name>.ttf". A folder name gives its .emz: "04_ae2__main_menu__vfx__main_menu" is
  * dlc/04_ae2/ui/main_menu/vfx/main_menu.emz, "patch_ae2__..." is under patch_ae2/ui, the rest under resource/ui.
  * Made once: stamp.txt keeps the game folder and the list; a different folder or list (a new APK) makes it again.
- * What it does not do: ship anything (nothing of the game is in the APK or in git), or keep pictures the page no
+ * What it does not do: ship anything (nothing of the game is in the APK or in git), or keep pictures the list no
  * longer names (the folder is emptied first). Pure Java (JVM-testable: tools/android/art_test.sh).
  */
 final class LauncherArt {
@@ -34,7 +35,7 @@ final class LauncherArt {
     /** Progress: done of total files. */
     interface Progress { void report(int done, int total); }
 
-    /** What the page names: folder -> picture names ("title_1"), and the font files ("FOT-Seurat_Pro_DB.ttf"). */
+    /** What the launcher names: folder -> picture names ("title_1"), and the font files ("FOT-Seurat_Pro_DB.ttf"). */
     static final class Needs {
         final TreeMap<String, TreeSet<String>> pictures = new TreeMap<>();
         final TreeSet<String> fonts = new TreeSet<>();
@@ -109,7 +110,7 @@ final class LauncherArt {
 
     /**
      * Makes every file of the list into out (emptied first) and then the stamp. A picture or font the game folder
-     * does not have (an install without the Ultra DLC) is left out and listed in the result; the page shows what it
+     * does not have (an install without the Ultra DLC) is left out and listed in the result; the launcher shows what it
      * has. The stamp is written even then, so a phone without the DLC does not redo it at each start.
      */
     static List<String> make(File game, File out, Needs n, Progress progress) throws IOException {

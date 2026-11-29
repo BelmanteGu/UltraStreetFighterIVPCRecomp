@@ -9,7 +9,7 @@ import java.util.zip.Inflater;
  * The game's UI pictures (its .emz files) as pixels, as tools/ui_extract.py makes them for the browser's mock-up:
  * a .emz is "#EMZ", a checksum, the unpacked size, then raw deflate; the unpacked data is the game's EMB container
  * holding DDS textures. The n-th DDS found (any offset, the same scan as the tool's) is picture n, so the names the
- * web launcher uses (<emz name>_<n>.png) mean the same pictures on the phone. DXT1 / DXT3 / DXT5 are decoded the way
+ * launcher uses (<emz name>_<n>.png) mean the same pictures on the phone. DXT1 / DXT3 / DXT5 are decoded the way
  * Pillow does (the tool's decoder: 5/6-bit colours widened, the in-between colours and alphas by integer division),
  * the plain ones (A8R8G8B8 and other bit masks) by their masks.
  * What it does not do: the mip levels (only the full size), cube maps or the DX10 formats (the launcher uses none;
