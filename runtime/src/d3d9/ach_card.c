@@ -6,7 +6,7 @@
  * edge in white at 12% (gold at 55% for the 100% one), radius 14, shadow 10 down, blur 30 (three box blurs), black at
  * 45%, kept outside the card like CSS's box-shadow; the label with its 7 px dot, the title (17/600, one line, "…"),
  * the description (13/400 at 72%, two lines, "…") and the footer (cloud or phone icon + text, 11/400 at 72%);
- * (2) the 64 px icon (the image cropped to cover, radius 10, or Lucide's trophy on #2A1F33) with its 2 px ring
+ * (2) the 64 px icon (the image cropped to cover, radius 10, or Lucide's trophy on #2A1F33), no ring (the user's choice; the guide has a 2 px one)
  * 3 px out (radius 12 at the stroke's middle); (3) the 3 px time bar, cut by the card's rounded corners. The compact
  * card is "+N achievements unlocked" (14/600) beside a 36 px trophy box (radius 8, no ring), padding 8 and 14.
  * Fonts: Poppins Regular and SemiBold (SIL OFL) from runtime/assets/fonts (USF_FONT_DIR, next to the binary, the
@@ -228,7 +228,7 @@ int ach_card_render(const CardSpec *c, float s, CardPic *o) {
     /* the picture's regions */
     int mx = (int)lroundf(34 * s), my = (int)lroundf(24 * s), mb = (int)lroundf(44 * s);
     int rw = cw + 2 * mx, rh = my + ch + mb;
-    int ring = c->compact ? 0 : 1, isz = (int)ceilf(isz_f + (ring ? 6 * s : 0)) + 2, bh = (int)lroundf(3 * s);
+    int ring = 0, isz = (int)ceilf(isz_f + (ring ? 6 * s : 0)) + 2, bh = (int)lroundf(3 * s);
     if (bh < 1) bh = 1;
     int iy = rh + 2, by = iy + isz + 2, W = rw > isz ? rw : isz, H = by + bh + 1;
     uint8_t *img = calloc((size_t)W * (size_t)H, 4);

@@ -14,7 +14,7 @@
  * 120 the icon grows from 60% to 100% in 420 ms, cubic-bezier(0.3, 1.6, 0.5, 1.0); 320 the bar shrinks from full
  * to nothing in 4000 ms, linear; 4400 rises 8 px and fades out in 240 ms, ease-in; 4640 gone. Reduced motion: no
  * slide and no pop, 200 ms fades. The clock is the wall clock: a paused game does not hold it.
- * Switches: USF_ACH_FOOTER=cloud|local|none (Station-Z's footerMode, set by the Android app; default none),
+ * Switches: (no footer: see footer_mode),
  * USF_REDUCED_MOTION=1; the language follows the achievements' (USF_ACH_LANG / the system's): pt, es, else en.
  * The first toast drawn is the runtime event "toast", so captures can count from it (USF_SHOT="toast+24,toast+150").
  * Cost: one atomic read per frame when no toast is shown; while one is, ~40 state calls and one draw per frame.
@@ -60,12 +60,9 @@ static int reduced(void) {
     return v;
 }
 static uint32_t life(void) { return reduced() ? 4400u : 4640u; }
-static int footer_mode(void) {
-    const char *e = getenv("USF_ACH_FOOTER");
-    if (e && !strcmp(e, "cloud")) return FOOT_CLOUD;
-    if (e && (!strcmp(e, "local") || !strcmp(e, "phone"))) return FOOT_LOCAL;
-    return FOOT_NONE;
-}
+/* no footer: the user wants only the achievement itself on the card (the Station-Z "saved in the cloud" / "only on
+ * this phone" line of the guide is left out; ach_card.c can still draw it) */
+static int footer_mode(void) { return FOOT_NONE; }
 static int lang(void) {
     int l = ach_lang();
     return ach_lang_is_pt() ? LANG_PT : (l == 5 || l == 15) ? LANG_ES : LANG_EN;   /* spanish, latam */

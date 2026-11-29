@@ -63,6 +63,30 @@ them. Before that the title screen is drawn plain (a dark wall, the bundled OFL 
 is taken from `Imgs/Ícone.ico` when present; that folder
 is not in git. **An APK built this way contains code recompiled from your game: never share it.**
 
+The in-game pause is `docs/mockups/pause-game.html` drawn natively too, with the launcher's pieces (`MenuParts`,
+`MenuStyle`, `MenuArt`): `PauseMenu` (screens, input, transitions) and `PauseScreens` (placement) over SDL's surface
+in `GameActivity`. The MENU key of the touch pad, Android's Back and a controller's Guide open it: the last frame is
+copied (`FrameShot`: `PixelCopy` at a quarter of the screen, filtered and blurred once, so the pause costs nothing per
+frame) and the game thread is held with SDL's own pause (game and sound stop) — except during an online match (UDP
+packets arriving at a match's rate: the other player cannot wait). Its settings are the launcher's pages that apply
+in game (graphics, game, controls, online); restart-only rows are marked ↻ and get the REINICIAR badge, and
+REINICIAR PARA APLICAR appears in the list. The button editor (`EditorView`) works by touch and pad (LB / RB pick,
+d-pad moves, X restores, A saves, B cancels). The pause's pictures (`MenuArt.PAUSE`, ~15 MB) are decoded from
+`files/launcher_art` a few seconds after the game starts.
+
+**Online page** (Options → ONLINE, in the launcher and the pause): Online on / off, the name in lobbies (default:
+the device's model; a text dialog, `TextAsk`, up to 32 letters), the other player's address (optional
+`host[:port]`; empty: the LAN search) and this device's IPv4 addresses. `GameActivity` passes them as `USF_NET`,
+`USF_NET_NAME`, `USF_NET_PEER` (only when set) and `USF_NET_ID` (random once per install, kept in the preferences;
+the first time it takes the runtime's `<data>/net_id.txt`), and holds a Wi-Fi multicast lock while the game runs so
+the LAN broadcast search reaches the phone. A PC's firewall usually drops a match hosted on the PC: host it on the
+phone or tablet, or allow UDP 47610-47625 on the PC. `<data>/env.txt` is read after these and wins.
+
+**Achievement tests** (CONQUISTAS, rows marked TESTE): "Desbloquear 1 / 3 / 5 / todas (100%)" start the game with
+`USF_ACH_TEST` set to that many still-locked ids (read from `<data>/achievements/state.json`; the game unlocks them
+itself a few seconds after boot), "Zerar conquistas" with `USF_ACH_RESET=1`. The app also passes the toast's footer,
+`USF_ACH_FOOTER` (`local` when the Station-Z app is installed, else `none`).
+
 The art code also runs on the PC, against your Steam copy, and is compared with the Python tools' output (every
 pixel, every glyph's points, advance and code):
 
@@ -170,7 +194,6 @@ through SDL3.
 | `USF_ACH_SCHEMA=file` | read the achievements' names only from this Steam schema file (a missing file = the ids as names) |
 | `USF_ACH_TEST=ACH_ID_X,ACH_ID_Y` | unlock these through the game's own unlock, `USF_ACH_TEST_MS` (default 4000) ms after the stats arrived (tests) |
 | `USF_ACH_RESET=1` | start with no achievement unlocked (tests) |
-| `USF_ACH_FOOTER=cloud\|local\|none` | the achievement toast's footer: "Salva na nuvem do Station-Z" (cloud), "Só neste celular" (local) or none (default); the Android app sets it from Station-Z's `StationCloud.footerMode` |
 | `USF_REDUCED_MOTION=1` | the toast without slide and icon pop: 200 ms fades (the system's "reduce motion") |
 | `USF_FONT_DIR=dir` | where the toast's `Poppins-Regular.ttf` / `Poppins-SemiBold.ttf` are (default: `fonts/` beside the binary, the repository's `runtime/assets/fonts/`, the APK's `assets/fonts/`) |
 | `USF_SHOT=toast+24` | captures counted in frames from the first toast drawn (the runtime event `toast`) |
@@ -241,4 +264,5 @@ when changed) and the button positions editor. Its fight frame is a 1080p shot o
 `private/ref/fight_1080.png` (any `USF_SHOT` frame of a fight, converted with `tools/shots_to_jpg.py`); without it
 the fight is a plain background. Esc / P / Start open and close the pause; a gamepad works through the browser's
 Gamepad API (A, B, X, LB / RB, Start, d-pad and stick with repeat). `?screen=game|pause|opts|page:ctl|edit`,
-`?mode=arcade|versus|training|trial` (the brush word over the list), `?wall=full`, `?changed=1`, `?lang=en`.
+`?mode=arcade|versus|training|trial` (the brush word over the list), `?wall=full`, `?changed=1`, `?lang=en`,
+`?screen=page:net` (the ONLINE page; its text rows use the browser's prompt where the app shows its dialog).
