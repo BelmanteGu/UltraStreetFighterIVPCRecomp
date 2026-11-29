@@ -23,6 +23,13 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
 
+    <!-- Station-Z cloud saves (CloudLink.java, library br.com.stationz.cloud): Android 11+ only lets the game see
+         Station-Z's provider when it is named here. -->
+    <queries>
+        <provider android:authorities="com.stationz.cloudsaves" />
+        <provider android:authorities="com.stationz.testeoff.cloudsaves" />
+    </queries>
+
     <application
         android:name=".UsfApplication"
         android:label="@string/app_name"
@@ -37,6 +44,28 @@
 
         <!-- simpleperf from adb (CPU profiles of the release build; no debugging) -->
         <profileable android:shell="true" />
+
+        <!-- Station-Z cloud saves: where the save and the achievements are (the library hands them to Station-Z,
+             which keeps them for players with a plan). The save: Steam's remote folder, the game's options folder
+             (without the replays' raw video) and our achievements store. The achievements: conquistas.json in
+             Documents/Stationz when the app may write there, else in data/export (ach_export.c). -->
+        <meta-data android:name="br.com.stationz.cloud.SAVE_DIR" android:value="external:data" />
+        <meta-data android:name="br.com.stationz.cloud.SAVE_PATHS"
+            android:value="remote;drive_c/Users/player/Documents/CAPCOM/SUPERSTREETFIGHTERIV;achievements/state.json" />
+        <meta-data android:name="br.com.stationz.cloud.SAVE_EXCLUDE"
+            android:value="drive_c/Users/player/Documents/CAPCOM/SUPERSTREETFIGHTERIV/raw_video" />
+        <meta-data android:name="br.com.stationz.cloud.ACHIEVEMENTS_DIR"
+            android:value="documents:Stationz/ultra-street-fighter-iv/conquistas.json;external:data/export/conquistas.json" />
+        <meta-data android:name="br.com.stationz.cloud.GAME_ACTIVITY" android:value="io.github.belmantegu.usfivpc.GameActivity" />
+        <provider
+            android:name="br.com.stationz.cloud.StationCloudInit"
+            android:authorities="io.github.belmantegu.usfivpc.stationzcloudinit"
+            android:exported="false" />
+        <activity
+            android:name="br.com.stationz.cloud.StationCloudGate"
+            android:exported="false"
+            android:screenOrientation="sensorLandscape"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <activity
             android:name=".LauncherActivity"
