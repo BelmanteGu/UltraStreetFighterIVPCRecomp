@@ -227,3 +227,12 @@ xdg-open docs/mockups/launcher-game.html          # Chrome / Chromium / Firefox,
 Arrows / WASD move, Enter confirms, Esc goes back, Q / E change page, X restores defaults; a gamepad and the
 mouse work too. `?lang=en` shows it in English, `?demo=1` walks through the screens by itself. Without the
 pictures it still works, on a plain background, and says which tool to run.
+
+[mockups/pause-game.html](mockups/pause-game.html) is the in-game pause in the same look, over a fight with the
+touch controls: the pause list (continue, settings, controls, button positions, restart to apply, home screen,
+quit game), the in-game settings (graphics, game, controls; restart-only rows are marked ↻ and get a RESTART badge
+when changed) and the button positions editor. Its fight frame is a 1080p shot of the PC build kept as
+`private/ref/fight_1080.png` (any `USF_SHOT` frame of a fight, converted with `tools/shots_to_jpg.py`); without it
+the fight is a plain background. Esc / P / Start open and close the pause; a gamepad works through the browser's
+Gamepad API (A, B, X, LB / RB, Start, d-pad and stick with repeat). `?screen=game|pause|opts|page:ctl|edit`,
+`?mode=arcade|versus|training|trial` (the brush word over the list), `?wall=full`, `?changed=1`, `?lang=en`.

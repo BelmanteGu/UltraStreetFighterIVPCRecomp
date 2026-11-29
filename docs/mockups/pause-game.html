@@ -1,0 +1,68 @@
+<!doctype html>
+<!-- The in-game PAUSE of the Android port in the launcher's new look (launcher-game.html), shown over a fight with the
+     touch controls: the pause list (what PauseView.java offers: continue, settings, button positions, restart to apply,
+     home screen, plus new entries to decide: CONTROLS and QUIT GAME), the in-game settings (OptionsView.java with
+     inGame: graphics, game, controls; restart-only rows get the REINICIAR badge when changed) and the button positions
+     editor (EditorView.java). Every picture and font is the game's, from the user's own copy in private/ (never in git):
+       the launcher's (see launcher-game.html) and a fight frame of the PC build, private/ref/fight_1080.png.
+     Without them it still works, on a plain background. Keys: Esc / P / Start open and close the pause, arrows / WASD
+     move, Enter / Space confirm, Esc / Backspace back, X default, Q / E page; a gamepad (Gamepad API: A, B, X, LB, RB,
+     Start, d-pad / left stick with repeat) and the mouse / touch work too. URL options: see pause-game.js. -->
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>USF4 Pause</title>
+<link rel="stylesheet" href="launcher-game.css">
+<link rel="stylesheet" href="pause-game.css">
+</head>
+<body>
+<div id="stage">
+  <!-- the game: a fight frame, the touch pad, the FPS counter -->
+  <div id="game">
+    <img id="g-frame" src="../../private/ref/fight_1080.png" alt="">
+    <div id="g-pad"></div>
+    <div id="g-fps" class="txt"></div>
+  </div>
+
+  <!-- the pause, over the game -->
+  <div class="screen" id="s-pause">
+    <div class="l" id="z-dark"></div>
+    <img class="l" id="z-wall" src="../../private/ui_extract/option__option_bg/option_bg_0.png" alt="">
+    <img class="l" id="o-bush" src="../../private/ui_extract/option__option/option_8.png" alt="">
+    <div id="z-top">
+      <img class="l" id="o-tstroke" src="../../private/ui_extract/04_ae2__main_menu__title/title_1.png" alt="">
+      <div class="sprite brush" id="o-title"></div>
+      <div class="list txt" id="z-list"></div>
+      <div class="list txt" id="o-list"></div>
+      <div class="badge" id="o-badge"><img src="../../private/ui_extract/04_ae2__edition_mark__edition_mark/edition_mark_2.png" alt=""><div class="ver txt" id="o-ver"></div></div>
+    </div>
+    <div id="o-page">
+      <div id="p-tabs" class="txt"></div>
+      <div class="list txt" id="p-rows"></div>
+    </div>
+    <div class="desc txt" id="o-desc"></div>
+    <div class="hints txt" id="o-hints"></div>
+  </div>
+
+  <!-- the button positions editor: the pad over the game, nothing else -->
+  <div id="s-edit">
+    <div id="e-banner" class="txt"></div>
+    <div class="hints txt" id="e-hints"></div>
+  </div>
+
+  <!-- leaving the game (home screen, restart, quit): the game's "now loading" -->
+  <div class="screen" id="s-load">
+    <img class="l" id="ld-dot" src="../../private/ui_extract/now_loading__now_loading/now_loading_17.png" alt="">
+    <div class="sprite" id="ld-word"></div>
+    <div id="ld-text" class="txt"></div>
+  </div>
+
+  <div id="o-msg" class="txt"></div>
+  <div id="fade"></div>
+  <div id="noassets" data-t="noassets"></div>
+</div>
+<script src="pause-game.js"></script>
+<script src="pause-game-ui.js"></script>
+</body>
+</html>
