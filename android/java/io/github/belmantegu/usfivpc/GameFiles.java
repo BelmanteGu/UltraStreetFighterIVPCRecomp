@@ -80,6 +80,39 @@ final class GameFiles {
         return false;
     }
 
+    /**
+     * Looks for the game folder (one holding SSFIV.exe) on the phone's storage and memory cards, at most [depth]
+     * folders down, skipping `Android/` and hidden folders; null when none. Why: the system's folder picker refuses
+     * the storage's root and the Download folder (Android 11+), and on some phones (POCO F7, HyperOS) it shows the
+     * root empty, so a player could not reach the game's folder. With "access to all files" the app can just look.
+     */
+    static File findGame(int depth) {
+        java.util.List<File> roots = new java.util.ArrayList<>();
+        roots.add(Environment.getExternalStorageDirectory());
+        File[] vols = new File("/storage").listFiles();
+        if (vols != null) for (File v : vols) if (!v.getName().equals("emulated") && !v.getName().equals("self")) roots.add(v);
+        for (File r : roots) {
+            File f = findIn(r, depth);
+            if (f != null) return f;
+        }
+        return null;
+    }
+
+    private static File findIn(File dir, int depth) {
+        if (isGame(dir)) return dir;
+        if (depth <= 0) return null;
+        File[] kids = dir.listFiles();
+        if (kids == null) return null;
+        java.util.Arrays.sort(kids);
+        for (File k : kids) {
+            String n = k.getName();
+            if (!k.isDirectory() || n.startsWith(".") || n.equals("Android")) continue;
+            File f = findIn(k, depth - 1);
+            if (f != null) return f;
+        }
+        return null;
+    }
+
     /** content://...tree/primary:Games/USFIV -> /storage/emulated/0/Games/USFIV (or /storage/XXXX-XXXX/... on a card) */
     static File treeToPath(Uri tree) {
         String id = DocumentsContract.getTreeDocumentId(tree);

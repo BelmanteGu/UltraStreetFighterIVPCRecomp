@@ -98,6 +98,9 @@ final class Texts {
         t("noData", "Play a fight: the numbers come from the game's own frame log.", "Jogue uma luta: os números vêm do registro de quadros do próprio jogo.");
         t("filesSay", "Pick a .zip of the game folder", "Escolha um .zip da pasta do jogo");
         t("folderSet", "Game folder set", "Pasta do jogo definida");
+        t("searching", "Looking for the game's folder…", "Procurando a pasta do jogo…");
+        t("pickInside", "Not found by itself: open the game's folder (the one with SSFIV.exe) and choose it. Android does not allow the storage's root or Download itself.",
+                "Não achei sozinho: entre na pasta do jogo (a que tem o SSFIV.exe) e escolha ela. O Android não deixa escolher a raiz nem a pasta Download.");
         t("allowFiles", "Allow \"access to all files\" (the game folder is read where it is), then come back", "Permita \"acesso a todos os arquivos\" (a pasta é lida onde está) e volte");
         t("notGame", "SSFIV.exe was not found. Pick the game's own folder (Super Street Fighter IV - Arcade Edition), or a .zip of it.", "O SSFIV.exe não foi encontrado. Escolha a própria pasta do jogo (Super Street Fighter IV - Arcade Edition), ou um .zip dela.");
         t("space", "not enough space: %1$.1f GB free needed, the phone has %2$.1f GB", "espaço insuficiente: precisa de %1$.1f GB livres, o celular tem %2$.1f GB");

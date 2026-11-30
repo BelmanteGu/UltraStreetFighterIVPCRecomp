@@ -3,6 +3,15 @@
 Dated entries, newest first. Each entry says what was done, what was verified (and where) and links its study and
 screenshots.
 
+## 2026-11-29: the launcher finds the game's folder by itself
+
+- A player on a POCO F7 (HyperOS) could not choose the game's folder: the system's folder picker opened on the
+  storage's root, showed it empty and refused it ("Não é possível usar essa pasta"; Android 11+ refuses the root and
+  Download). Now ESCOLHER PASTA first looks for a folder with SSFIV.exe on the phone and memory cards (4 levels down,
+  without `Android/` and hidden folders, `GameFiles.findGame`) and uses it; only when none is found the picker opens,
+  with a hint to go inside the game's folder. Built and installed on the Redmi 10C (game in `USFIV/`); the search was
+  not run on the POCO F7.
+
 ## 2026-11-29: 60 fps in fights on Android
 
 - The owner played fights at 60 fps on the Galaxy S23 and on the Galaxy Tab S6 Lite with today's APK (the

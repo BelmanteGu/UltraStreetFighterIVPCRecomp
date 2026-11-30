@@ -49,8 +49,27 @@ final class LauncherHost implements LauncherMenu.Host {
     public void pickFolder() {
         if (busy) return;
         if (!a.files.storageAllowed()) { a.say(Texts.get(a, "allowShort")); return; }
-        try { a.startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), LauncherActivity.PICK_FOLDER); }
-        catch (RuntimeException e) { a.alert(String.valueOf(e.getMessage())); }
+        // First look for the game's folder by itself (GameFiles.findGame); the system's picker only when none is found.
+        busy = true;
+        a.say(Texts.get(a, "searching"));
+        new Thread(() -> {
+            File found = null;
+            try { found = GameFiles.findGame(4); } catch (RuntimeException ignored) { /* unreadable storage: the picker */ }
+            final File dir = found;
+            a.runOnUiThread(() -> {
+                busy = false;
+                if (dir != null) {
+                    a.files.setGameDir(dir);
+                    a.say(Texts.get(a, "folderSet") + ": " + dir.getPath());
+                    a.makeArt();
+                    a.refresh();
+                    return;
+                }
+                a.say(Texts.get(a, "pickInside"));
+                try { a.startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), LauncherActivity.PICK_FOLDER); }
+                catch (RuntimeException e) { a.alert(String.valueOf(e.getMessage())); }
+            });
+        }, "find-game").start();
     }
 
     /** An XAPK's OBB, the first time the home screen shows without the game: extracted into the app, then the art. */
