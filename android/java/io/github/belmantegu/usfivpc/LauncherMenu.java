@@ -218,16 +218,22 @@ final class LauncherMenu extends View implements MenuParts.Owner {
 
     // ---- what the host tells ----
 
-    /** The title's status from the game folder: ready (the capsule with the folder's name) or nothing. */
+    /**
+     * The title's status from the game folder. A ready game shows nothing under the logo (the owner's choice: the title
+     * screen stays clean, like the game's own); only a folder without the Ultra DLC keeps its capsule, as a warning.
+     */
     void titleState() {
         ready = host.gameReady();
         statusSub = null;
-        if (!ready) { status = ""; statusOk = false; }
-        else {
+        status = "";
+        statusOk = false;
+        if (ready) {
             Map<String, String> i = host.info();
-            status = MenuText.get(getContext(), "true".equals(i.get("ultra")) ? "ready" : "noultra");
-            statusSub = i.get("name");
-            statusOk = true;
+            if (!"true".equals(i.get("ultra"))) {
+                status = MenuText.get(getContext(), "noultra");
+                statusSub = i.get("name");
+                statusOk = true;
+            }
         }
         invalidate();
     }
