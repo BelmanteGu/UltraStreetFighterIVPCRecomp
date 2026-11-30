@@ -139,6 +139,18 @@ uint32_t k32_GetVersionExW(CPU *c, uint32_t a) {
     return 1;
 }
 
+/*
+ * GetProductInfo(osMajor, osMinor, spMajor, spMinor, *productType): the edition of Windows. The game never imports it:
+ * the multiplayer menu's machine test ("Please test your machine...") takes it with GetProcAddress and calls the
+ * result without checking it, so without it the game called address 0 and stopped (seen on a POCO F7 and a nubia,
+ * 2026-11-30). Answers PRODUCT_PROFESSIONAL (0x30), matching the Windows 7 SP1 of GetVersionExW.
+ */
+uint32_t k32_GetProductInfo(CPU *c, uint32_t a) {
+    (void)c;
+    if (ARG(4)) W32(ARG(4), 0x30);
+    return 1;
+}
+
 uint32_t k32_GetSystemDirectoryA(CPU *c, uint32_t a) {
     (void)c;
     const char *d = "C:\\Windows\\system32";

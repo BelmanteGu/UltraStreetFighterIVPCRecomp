@@ -22,6 +22,7 @@
 
 uint32_t x_DirectSoundCreate8(CPU *c, uint32_t a) __attribute__((weak));
 uint32_t x_XInputGetBatteryInformation(CPU *c, uint32_t a) __attribute__((weak));
+uint32_t k32_GetProductInfo(CPU *c, uint32_t a) __attribute__((weak));
 
 static const HleImport table[] = {
 #define K(name, n) {"kernel32.dll", #name, n, CONV_STDCALL, k32_##name},
@@ -37,6 +38,8 @@ static const HleImport table[] = {
     {"dsound.dll", "#11", 3, CONV_STDCALL, x_DirectSoundCreate8},
     {"dsound.dll", "#12", 3, CONV_STDCALL, x_DirectSoundCreate8},
     {"xinput1_3.dll", "#7", 3, CONV_STDCALL, x_XInputGetBatteryInformation},
+    /* not imported, only asked through GetProcAddress (the multiplayer machine test names the Windows edition) */
+    {"kernel32.dll", "GetProductInfo", 5, CONV_STDCALL, k32_GetProductInfo},
     {NULL, NULL, 0, 0, NULL},
 };
 

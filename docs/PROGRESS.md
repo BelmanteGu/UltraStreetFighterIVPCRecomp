@@ -3,6 +3,19 @@
 Dated entries, newest first. Each entry says what was done, what was verified (and where) and links its study and
 screenshots.
 
+## 2026-11-30: MULTIPLAYER BATTLE no longer stops the game the first time (GetProductInfo)
+
+- Two players (a nubia NX769J, Adreno 750, and a Xiaomi 25053PC47G, Adreno 825) saw the app close after the game's
+  "Please test your machine before playing multiplayer game" and NOW LOADING; their diagnostics showed EXIT_SELF
+  status 70, the runtime's stop. Reproduced on the PC with a fresh save: `STOP at 00000000`, called from 0x4293bc.
+  The machine test names the Windows edition: `GetProcAddress(GetModuleHandleW("kernel32"), "GetProductInfo")`, then
+  calls the result unchecked; the runtime had no GetProductInfo, so the game called address 0. A player whose save
+  already passed the test never reaches it (the owner's S23).
+- `k32_GetProductInfo` (hle_k32_misc.c) answers PRODUCT_PROFESSIONAL, matching GetVersionExW's Windows 7 SP1, and
+  is in the GetProcAddress table (hle_tables.c). Verified on the PC, fresh save: the test runs to its RESULT screen
+  (rank A, "Microsoft Windows 7 Professional, 32-bit") and the game goes on. Android libraries and APK rebuilt; not
+  yet run on those two phones.
+
 ## 2026-11-29: the launcher finds the game's folder by itself
 
 - A player on a POCO F7 (HyperOS) could not choose the game's folder: the system's folder picker opened on the
