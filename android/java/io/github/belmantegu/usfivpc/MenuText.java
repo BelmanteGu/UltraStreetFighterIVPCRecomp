@@ -86,6 +86,8 @@ final class MenuText {
         t("custom", "PERSONALIZADO", "CUSTOM");
         t("system", "DO CELULAR", "PHONE'S");
         t("turnip", "TURNIP", "TURNIP");
+        t("f60", "60 FPS", "60 FPS");
+        t("f30", "30 FPS", "30 FPS");
         t("low", "BAIXO", "LOW");
         t("middle", "MÉDIO", "MEDIUM");
         t("high", "ALTO", "HIGH");

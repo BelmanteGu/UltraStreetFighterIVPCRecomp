@@ -25,6 +25,14 @@ final class Graphics {
     };
     static final String[] MODES = {"quality", "balanced", "performance", "custom"};
     static final String[] DRIVERS = {"auto", "system", "turnip"};
+    /** Frame rate, apart from the modes: the drawing at 60 or held at an even 30 (USF_FPS: on a 60 Hz panel each frame
+     *  shown for 2 vblanks, runtime/src/d3d9/dxvk_bridge.c). The game's logic always keeps its 60 steps a second (its
+     *  FrameRate stays FIXED: at 30 it runs 2 steps per frame; checked on the PC, the attract demo's fight starts at
+     *  the same second at 30 and at 60). For phones that draw 40-50: an even 30 instead of jerks. */
+    static final String[] FRAMES = {"f60", "f30"};
+    /** VSYNC: on, the panel paces the frames (60 Hz asked by GameActivity; 30 = 2 vblanks a frame); off, DXVK's time
+     *  limiter does (USF_VSYNC_OFF), without waiting for the panel (MAILBOX: still no tearing). */
+    static final String[] VSYNC = {"on", "off"};
 
     /** a mode's values: the 7 game keys, then the resolution scale and lean sampling */
     private static String[] preset(String mode) {
@@ -37,7 +45,7 @@ final class Graphics {
 
     private static SharedPreferences app(Context c) { return c.getSharedPreferences(Settings.APP, Context.MODE_PRIVATE); }
 
-    static boolean handles(String key) { return key.startsWith("g") && (key.equals("gmode") || key.equals("gdriver") || key.equals("glean") || index(key) >= 0); }
+    static boolean handles(String key) { return key.startsWith("g") && (key.equals("gmode") || key.equals("gdriver") || key.equals("gframes") || key.equals("gvsync") || key.equals("glean") || index(key) >= 0); }
 
     private static int index(String key) {
         for (int i = 0; i < KEYS.length; i++) if (KEYS[i][0].equals(key)) return i;
@@ -50,6 +58,8 @@ final class Graphics {
     static String get(Context c, String key) {
         if (key.equals("gmode")) return mode(c);
         if (key.equals("gdriver")) return app(c).getString("gdriver", "auto");
+        if (key.equals("gframes")) return app(c).getString("gframes", "f60");
+        if (key.equals("gvsync")) return app(c).getString("gvsync", "on");
         String m = mode(c), def;
         String[] p = preset(m.equals("custom") ? "performance" : m);
         if (key.equals("glean")) def = p[8];
@@ -68,8 +78,8 @@ final class Graphics {
                 e.putString("scale", p[7]);
                 e.putString("glean", p[8]);
             }
-        } else if (key.equals("gdriver")) {
-            e.putString("gdriver", v);
+        } else if (key.equals("gdriver") || key.equals("gframes") || key.equals("gvsync")) {
+            e.putString(key, v);
         } else {
             if (!mode(c).equals("custom")) {              /* keep the other values of the mode left */
                 for (String[] k : KEYS) e.putString(k[0], get(c, k[0]));
@@ -85,6 +95,8 @@ final class Graphics {
     static String[] values(String key) {
         if (key.equals("gmode")) return MODES;
         if (key.equals("gdriver")) return DRIVERS;
+        if (key.equals("gframes")) return FRAMES;
+        if (key.equals("gvsync")) return VSYNC;
         int i = index(key);
         String[] v = new String[KEYS[i].length - 2];
         System.arraycopy(KEYS[i], 2, v, 0, v.length);
@@ -93,10 +105,12 @@ final class Graphics {
 
     /** The runtime's switches for these options, as name / value pairs (GameActivity sets them before the game). */
     static String[][] env(Context c) {
-        String[][] out = new String[KEYS.length + 2][];
+        String[][] out = new String[KEYS.length + 4][];
         for (int i = 0; i < KEYS.length; i++) out[i] = new String[] {"USF_GFX_" + KEYS[i][1], get(c, KEYS[i][0]).toUpperCase()};
         out[KEYS.length] = new String[] {"USF_GPU_DRIVER", get(c, "gdriver")};
         out[KEYS.length + 1] = new String[] {"DXVK_LEAN_SAMPLING", get(c, "glean").equals("true") ? "1" : "0"};
+        out[KEYS.length + 2] = new String[] {"USF_FPS", get(c, "gframes").equals("f30") ? "30" : null};
+        out[KEYS.length + 3] = new String[] {"USF_VSYNC_OFF", get(c, "gvsync").equals("off") ? "1" : null};
         return out;
     }
 }

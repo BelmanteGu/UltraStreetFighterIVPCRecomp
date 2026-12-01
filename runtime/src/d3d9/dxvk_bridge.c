@@ -104,7 +104,16 @@ int dxb_enabled(void) {
 #ifdef __ANDROID__
     /* the app got the display a mode at this rate (USF_DISPLAY_HZ, GameActivity): its vsync paces the frames, and
      * DXVK's limiter beside it made them miss vblanks (S23: 55 fps); dxvk_present.c keeps a loose net under it */
-    if (fps > 0 && getenv("USF_DISPLAY_HZ") && abs(atoi(getenv("USF_DISPLAY_HZ")) - fps) <= 1) limit = 0;
+    /* USF_VSYNC_OFF=1 (the launcher's VSYNC off): none of this, DXVK's time limiter paces the frames */
+    int panel = getenv("USF_DISPLAY_HZ") && !getenv("USF_VSYNC_OFF") ? atoi(getenv("USF_DISPLAY_HZ")) : 0;
+    if (fps > 0 && panel && abs(panel - fps) <= 1) limit = 0;
+#endif
+    int interval = getenv("USF_VSYNC") && !getenv("USF_NOVSYNC") ? 1 : 0;
+#ifdef __ANDROID__
+    /* half the panel's rate (the launcher's 30 fps on a 60 Hz panel): each frame shown for exactly 2 vblanks (FIFO,
+     * present interval 2) instead of the time limiter, which let frames miss a vblank (Galaxy A32: 28.4 fps, frames
+     * of 33 and 50 ms). The game (FrameRate FIXED) keeps its 60 logic steps a second by running 2 per frame. */
+    if (fps > 0 && panel && abs(panel - 2 * fps) <= 1) { interval = 2; limit = 0; }
 #endif
     /* cachedWriteOnlyBuffers: the dynamic buffers in cached system memory, not video memory mapped over PCIe. The
      * bridge copies the game's vertices into them at each draw (3 MB a frame in a race), and those writes ran at
@@ -113,7 +122,7 @@ int dxb_enabled(void) {
      * GPU shares the RAM, so that copy doubled every texture (the Redmi 10C, 4 GB, swapped itself to 1 fps); the
      * bridge keeps its own guest copy for the game's locks. */
     snprintf(cfg, sizeof cfg, "d3d9.cachedWriteOnlyBuffers = True; d3d9.presentInterval = %d; d3d9.maxFrameRate = %d%s",
-             getenv("USF_VSYNC") && !getenv("USF_NOVSYNC") ? 1 : 0, limit > 0 ? limit : 0,
+             interval, limit > 0 ? limit : 0,
 #ifdef __ANDROID__
              getenv("USF_EVICT") && !strcmp(getenv("USF_EVICT"), "0") ? "" : "; d3d9.evictManagedOnUnlock = True"
 #else
