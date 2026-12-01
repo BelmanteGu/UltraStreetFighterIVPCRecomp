@@ -112,7 +112,7 @@ int dxb_enabled(void) {
     snprintf(cfg, sizeof cfg, "d3d9.cachedWriteOnlyBuffers = True; d3d9.presentInterval = %d; d3d9.maxFrameRate = %d%s",
              getenv("USF_VSYNC") && !getenv("USF_NOVSYNC") ? 1 : 0, limit > 0 ? limit : 0,
 #ifdef __ANDROID__
-             "; d3d9.evictManagedOnUnlock = True"
+             getenv("USF_EVICT") && !strcmp(getenv("USF_EVICT"), "0") ? "" : "; d3d9.evictManagedOnUnlock = True"
 #else
              ""
 #endif
@@ -325,7 +325,9 @@ static uint32_t dispatch(CPU *c, uint32_t a, int slot) {
     case 82: dxb_flush_draw(1, ARG(1), (int32_t)ARG(2), ARG(3), ARG(4), ARG(5), ARG(6)); break;
     case 85: for (int k = 0; k < 16; k++) { Wrap *v = dxb_of(dxb_stream_buf[k]); if (v) dxb_flush_range(v, 0, v->shadow_size); } break;
     }
-    if (w->type == DXB_DEVICE && getenv("USF_DXB_RTLOG")) {   /* (analysis) render targets the game makes */
+    static int rtlog = -1, idlog = -1;                 /* read once: this runs at every call the game makes */
+    if (rtlog < 0) { rtlog = getenv("USF_DXB_RTLOG") != NULL; idlog = getenv("USF_DXB_IDLOG") != NULL; }
+    if (w->type == DXB_DEVICE && rtlog) {   /* (analysis) render targets the game makes */
         if (slot == 23 && (ARG(4) & 3u))
             fprintf(stderr, "dxb rt texture %ux%u levels %u usage %x fmt %u pool %u\n", ARG(1), ARG(2), ARG(3), ARG(4), ARG(5), ARG(6));
         if (slot == 25 && (ARG(3) & 3u))
@@ -345,7 +347,7 @@ static uint32_t dispatch(CPU *c, uint32_t a, int slot) {
     if (w->type == DXB_D3D9 && slot == 10 && dxe_on() && dxe_block(ARG(6)) && !(ARG(4) & 3u)) return 0;   /* DXT: yes */
     if (w->type == DXB_DEVICE && slot >= 81 && slot <= 84) g_dev.draws++;
     if (w->type == DXB_DEVICE && slot >= 30 && slot <= 35) dxb_gpu_epoch++;   /* the GPU may write a texture level */
-    if (w->type == DXB_D3D9 && slot == 5 && getenv("USF_DXB_IDLOG")) {   /* (analysis) the adapter's GUID */
+    if (w->type == DXB_D3D9 && slot == 5 && idlog) {   /* (analysis) the adapter's GUID */
         uint32_t r5 = (uint32_t)dxb_method(w->nat, 5)(w->nat, x[0], x[1], x[2], 0, 0, 0, 0, 0, 0, 0, 0);
         uint32_t g = ARG(3) + 1056 + 8 + 4 * 4;                /* after Driver, Description, DeviceName, version, ids */
         fprintf(stderr, "dxb adapter %u '%s' guid %08x-%04x-%04x-%02x%02x-%02x%02x%02x%02x%02x%02x\n", ARG(1),

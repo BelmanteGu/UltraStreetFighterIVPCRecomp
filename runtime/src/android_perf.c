@@ -23,6 +23,7 @@ void usf_perf_frame(void);
 void usf_perf_thread(void) {}
 void usf_perf_frame(void) {}
 #else
+#include <dirent.h>
 #include <dlfcn.h>
 #include <pthread.h>
 #include <sched.h>
@@ -105,9 +106,44 @@ static int64_t now_ns(void) {
     return (int64_t)ts.tv_sec * 1000000000LL + ts.tv_nsec;
 }
 
+/* With 2 fast cores (sweep): the thread that presents (the game's render thread) is put on the fast cores too, and
+ * every other thread whose mask is only the fast cores (it inherited the main thread's or the render thread's: DXVK's
+ * command thread, the GPU driver's, SDL's) is let free, so the 2 fast cores carry the game's two serial threads. Why:
+ * on the Galaxy A32 (Helio G80, 2 x A75 + 6 x A55) the render thread ran on the little cores (40-50 ms of CPU a
+ * frame in a fight) while DXVK's thread took a fast core next to the main one; the fight's frame rate did not move
+ * between 270 and 540 lines (the GPU was not the limit). Done at the first Present and every 2 s (new threads). */
+static void sweep(void) {
+    static int32_t render;
+    if (!have_fast || nfast >= 4 || getenv("USF_PIN_ALL")) return;
+    if (!render) {
+        render = gettid();
+        if (render != (ntids ? tids[0] : 0)) sched_setaffinity(0, sizeof fast, &fast);
+        fprintf(stderr, "usf: perf: render thread %d on the fast cores\n", render);
+    }
+    cpu_set_t any, cur;
+    CPU_ZERO(&any);
+    for (int i = 0; i < 32; i++) CPU_SET(i, &any);
+    DIR *d = opendir("/proc/self/task");
+    struct dirent *e;
+    int freed = 0;
+    while (d && (e = readdir(d))) {
+        int32_t t = atoi(e->d_name);
+        if (t <= 0 || t == render || (ntids && t == tids[0])) continue;
+        CPU_ZERO(&cur);
+        if (sched_getaffinity(t, sizeof cur, &cur) == 0 && CPU_EQUAL(&cur, &fast) && sched_setaffinity(t, sizeof any, &any) == 0)
+            freed++;
+    }
+    if (d) closedir(d);
+    if (freed && logging) fprintf(stderr, "usf: perf: %d inherited threads freed from the fast cores\n", freed);
+}
+
 /* Called at each Present: the frame's duration goes to the hint session (made, or given the new threads, here). */
 void usf_perf_frame(void) {
-    static int64_t last;
+    static int64_t last, swept;
+    if (!off && inited) {
+        int64_t t = now_ns();
+        if (t - swept > 2000000000LL) { swept = t; sweep(); }
+    }
     if (off || !report) { if (!inited) { pthread_mutex_lock(&lock); if (!inited) init(); pthread_mutex_unlock(&lock); } return; }
     int64_t t = now_ns(), d = last ? t - last : 0;
     last = t;

@@ -189,26 +189,39 @@ public class GameActivity extends SDLActivity implements TouchPad.SettingsListen
 
     // ---- The display at 60 Hz, the achievement toast ----
 
-    /** The panel's mode at this resolution closest to 60 Hz (API 30+: a 120 Hz panel would show the game's 60
-     *  frames unevenly while the system chose its rate). Its rate goes to the runtime as USF_DISPLAY_HZ: at 60 the
-     *  vsync paces the game and DXVK's limiter is left off (runtime/src/d3d9/dxvk_bridge.c; both together: 55 fps). */
+    /** The panel's rate at this resolution closest to 60 Hz (API 30+: a 120 Hz panel would show the game's 60 frames
+     *  unevenly while the system chose its rate). A mode's own rate or, API 31+, one of its seamless alternatives:
+     *  Samsung's Galaxy A32 lists only its 90 Hz mode to apps, with 60 as the alternative (picking the mode alone left
+     *  the panel at 90: 54 fps, uneven). For an alternative only the rate is asked (a pinned mode would keep its own).
+     *  The rate goes to the runtime as USF_DISPLAY_HZ: at 60 the vsync paces the game and DXVK's limiter is left off
+     *  (runtime/src/d3d9/dxvk_bridge.c; both together: 55 fps). */
     private void prefer60Hz() {
         setenv("USF_DISPLAY_HZ", null);
         if (android.os.Build.VERSION.SDK_INT < 30) return;
         android.view.Display d = getDisplay();
         if (d == null) return;
         android.view.Display.Mode cur = d.getMode(), best = null;
-        for (android.view.Display.Mode m : d.getSupportedModes())
-            if (m.getPhysicalWidth() == cur.getPhysicalWidth() && m.getPhysicalHeight() == cur.getPhysicalHeight()
-                    && (best == null || Math.abs(m.getRefreshRate() - 60) < Math.abs(best.getRefreshRate() - 60)))
-                best = m;
+        float rate = 0;
+        for (android.view.Display.Mode m : d.getSupportedModes()) {
+            if (m.getPhysicalWidth() != cur.getPhysicalWidth() || m.getPhysicalHeight() != cur.getPhysicalHeight()) continue;
+            float[] alt = android.os.Build.VERSION.SDK_INT >= 31 ? m.getAlternativeRefreshRates() : new float[0];
+            float[] all = java.util.Arrays.copyOf(alt, alt.length + 1);
+            all[alt.length] = m.getRefreshRate();
+            for (float r : all)
+                if (best == null || Math.abs(r - 60) < Math.abs(rate - 60)
+                        || (Math.abs(r - 60) == Math.abs(rate - 60) && r == m.getRefreshRate())) { best = m; rate = r; }
+        }
         if (best == null) return;
+        /* no 60 Hz listed (the A32 shows apps only its 90 Hz mode, though the panel runs at 60 too): ask for the rate
+           alone; the system picks a mode that gives it */
+        if (Math.abs(rate - 60) > 1) { best = cur; rate = 60; }
+        boolean own = rate == best.getRefreshRate();
         android.view.WindowManager.LayoutParams lp = getWindow().getAttributes();
-        lp.preferredDisplayModeId = best.getModeId();
-        lp.preferredRefreshRate = best.getRefreshRate();
+        lp.preferredDisplayModeId = own ? best.getModeId() : 0;
+        lp.preferredRefreshRate = rate;
         getWindow().setAttributes(lp);
-        setenv("USF_DISPLAY_HZ", String.valueOf(Math.round(best.getRefreshRate())));
-        Log.i(TAG, "display mode " + best.getModeId() + ": " + best.getRefreshRate() + " Hz");
+        setenv("USF_DISPLAY_HZ", String.valueOf(Math.round(rate)));
+        Log.i(TAG, "display: " + rate + " Hz (" + (own ? "mode " + best.getModeId() : "alternative of mode " + best.getModeId()) + ")");
     }
 
     /** The runtime's call for each new unlock (runtime/src/android_ach.c, the game thread): the texts as UTF-8, the
