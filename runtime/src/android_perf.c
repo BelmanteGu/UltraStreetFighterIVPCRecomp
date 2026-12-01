@@ -18,8 +18,12 @@
 
 void usf_perf_thread(void);
 void usf_perf_frame(void);
+volatile int32_t usf_draw_tid;                            /* the thread making the draw calls (dxvk_bridge.c) */
 
 #ifndef __ANDROID__
+#include <unistd.h>
+#include <sys/syscall.h>
+int32_t usf_gettid(void) { return (int32_t)syscall(SYS_gettid); }
 void usf_perf_thread(void) {}
 void usf_perf_frame(void) {}
 #else
@@ -100,6 +104,8 @@ void usf_perf_thread(void) {
     pthread_mutex_unlock(&lock);
 }
 
+int32_t usf_gettid(void) { return gettid(); }
+
 static int64_t now_ns(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
@@ -120,6 +126,12 @@ static void sweep(void) {
         if (render != (ntids ? tids[0] : 0)) sched_setaffinity(0, sizeof fast, &fast);
         fprintf(stderr, "usf: perf: render thread %d on the fast cores\n", render);
     }
+    static int32_t drawer;                               /* the game's draw-call thread, when it is another one */
+    if (!drawer && usf_draw_tid && usf_draw_tid != render && !getenv("USF_DRAW_FREE")) {
+        drawer = usf_draw_tid;
+        sched_setaffinity(drawer, sizeof fast, &fast);
+        fprintf(stderr, "usf: perf: draw thread %d on the fast cores\n", drawer);
+    }
     cpu_set_t any, cur;
     CPU_ZERO(&any);
     for (int i = 0; i < 32; i++) CPU_SET(i, &any);
@@ -128,7 +140,7 @@ static void sweep(void) {
     int freed = 0;
     while (d && (e = readdir(d))) {
         int32_t t = atoi(e->d_name);
-        if (t <= 0 || t == render || (ntids && t == tids[0])) continue;
+        if (t <= 0 || t == render || t == drawer || (ntids && t == tids[0])) continue;
         CPU_ZERO(&cur);
         if (sched_getaffinity(t, sizeof cur, &cur) == 0 && CPU_EQUAL(&cur, &fast) && sched_setaffinity(t, sizeof any, &any) == 0)
             freed++;

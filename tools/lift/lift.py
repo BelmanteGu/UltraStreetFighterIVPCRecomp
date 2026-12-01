@@ -40,7 +40,22 @@ FLAGS = ("fk", "fr", "fa", "fb")
 SYNC = " ".join("c->%s = %s;" % (r, r) for r in REGS + FLAGS)
 LOAD = " ".join("%s = c->%s;" % (r, r) for r in REGS + FLAGS)
 JCC = {"jo", "jno", "jb", "jae", "je", "jne", "jbe", "ja", "js", "jns", "jp", "jnp", "jl", "jge", "jle", "jg"}
+# Functions of the game's own C library replaced by native code (runtime/src/crt_native.c): the lifted version of
+# MSVC's memcpy/memmove copies 4 bytes per loop turn through the guest-address macros (rep movsd); it was 7.5% of the
+# game's main thread in a fight on a Galaxy A32. Only for SSFIV.exe (--exe).
+NATIVE = {"SSFIV.exe": {0x8C5290: "usf_crt_memmove"}}
 HEADER = '#include "usf/cpu.h"\n#include "usf/flags.h"\n#include "usf/x87.h"\n#include "lifted.h"\n'
+
+
+def write_if_changed(path, text):
+    """writes only a file whose content changed (the unchanged objects need no new compile)"""
+    try:
+        if open(path).read() == text:
+            return
+    except OSError:
+        pass
+    with open(path, "w") as fh:
+        fh.write(text)
 
 
 def fname(a):
@@ -222,13 +237,18 @@ def main():
     nexts = sorted(starts)
     import bisect
     os.makedirs(a.out, exist_ok=True)
-    for old in os.listdir(a.out):                  # files of a previous lift with more chunks would define twice
-        if old.startswith("lifted_") and old.endswith(".c"):
-            os.remove(os.path.join(a.out, old))
     reasons, lifted, failed, chunks = collections.Counter(), 0, [], []
     cur = []
     for s in todo:
         i = bisect.bisect_right(nexts, s)
+        native = NATIVE.get(a.exe, {}).get(s)
+        if native:
+            cur.append("void %s(CPU *c);\nvoid %s(CPU *c) { %s(c); }\n" % (native, fname(s), native))
+            lifted += 1
+            if len(cur) >= a.per_file:
+                chunks.append(cur)
+                cur = []
+            continue
         f = d.run(s, starts.__contains__, img.text_end)   # stop only AT other starts: a jump over a false start stays inside
         try:
             fl = FuncLifter(img, md, f, starts, noreturn)
@@ -247,9 +267,12 @@ def main():
             cur = []
     if cur:
         chunks.append(cur)
+    keep = {"lifted_%03d.c" % n for n in range(len(chunks))}
+    for old in os.listdir(a.out):                  # files of a previous lift with more chunks would define twice
+        if old.startswith("lifted_") and old[7:10].isdigit() and old.endswith(".c") and old not in keep:
+            os.remove(os.path.join(a.out, old))
     for n, ch in enumerate(chunks):
-        with open(os.path.join(a.out, "lifted_%03d.c" % n), "w") as fh:
-            fh.write(HEADER + "\n".join(ch))
+        write_if_changed(os.path.join(a.out, "lifted_%03d.c" % n), HEADER + "\n".join(ch))
     with open(os.path.join(a.out, "lifted.h"), "w") as fh:
         fh.write("#pragma once\n#include \"usf/cpu.h\"\n" + "".join("void %s(CPU *c);\n" % fname(s) for s in sorted(starts)))
     with open(os.path.join(a.out, "lifted_table.c"), "w") as fh:
