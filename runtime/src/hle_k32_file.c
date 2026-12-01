@@ -479,9 +479,11 @@ uint32_t k32_GetPrivateProfileStringA(CPU *c, uint32_t a) {
         }
         if (!ok && usf_screen_mode(0, &rw, &rh)) snprintf(val, sizeof val, "%ux%u", rw, rh);   /* else 720 lines */
     }
-    if (want_k && !strcasecmp(want_s, "GRAPHICS")) {   /* the launcher's Graphics options win (USF_GFX_<key>) */
+    int gfx = want_k && !strcasecmp(want_s, "GRAPHICS"), disp = want_k && !strcasecmp(want_s, "DISPLAY");
+    if (gfx || disp) {   /* the launcher's options win: USF_GFX_<key> ([GRAPHICS]), USF_DISP_<key> ([DISPLAY]:
+                            FrameRate FIXED / VARIABLE, the game's own "frame rate" option) */
         char ek[96];
-        snprintf(ek, sizeof ek, "USF_GFX_%s", want_k);
+        snprintf(ek, sizeof ek, gfx ? "USF_GFX_%s" : "USF_DISP_%s", want_k);
         const char *v = getenv(ek);
         if (v && *v) snprintf(val, sizeof val, "%s", v);
     }
