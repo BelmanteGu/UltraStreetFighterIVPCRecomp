@@ -16,6 +16,25 @@ screenshots.
   (rank A, "Microsoft Windows 7 Professional, 32-bit") and the game goes on. Android libraries and APK rebuilt; not
   yet run on those two phones.
 
+## 2026-11-30: Galaxy A32 (Helio G80: 2 x A75 + 6 x A55, Mali-G52 MC2, 4 GB), branch a32-mali
+
+Measured on the title screen's demo fight with the `[perf]` lines, `simpleperf` and `USF_LOCKSTATS` (Mali's GPU
+counters and DXVK's pass timer are not readable on this phone). Step by step:
+
+| Step | What was wrong | Change | Fight at 540 lines |
+|---|---|---|---|
+| start | | | 14-17 fps (12 on the heaviest stage) |
+| display | Samsung lists only the 90 Hz mode to apps (60 is its hidden alternative): the panel stayed at 90, 54 fps uneven | `prefer60Hz` asks for the rate alone when no 60 Hz mode is listed | menus 59.5-59.9 |
+| threads | threads made by the main thread inherit its affinity: DXVK's command thread and the Mali driver's sat on the 2 fast cores beside the game's main thread | `android_perf.c` sweep: masks that are only the fast cores (inherited) are freed every 2 s | 32-35 |
+| code | the game's MSVC memcpy lifted as a 4-byte loop (7.5% of the main thread); lifted functions called each other through the PLT (3%) | `lift.py` NATIVE (`crt_native.c`), `-Bsymbolic-functions`, the draw-call thread on the fast cores | 34-37 |
+
+Not the limit: the GPU at these settings (270 and 540 lines gave the same frame rate in FIXED), shadows, the managed
+texture eviction (`USF_EVICT=0`: no change). The game's own `[DISPLAY] FrameRate=VARIABLE` (`USF_DISP_FrameRate`,
+commit 641a2d6) made the fight run **too fast** (seen by the user): it is not used; the 42 fps measured with it do not
+count. In FIXED (the default) the game keeps real time by running several logic steps in one frame when it is late
+(`USF_FRAMELOG=1`: the slow frames are 50-70 ms of game work): below 60 fps the fight jerks. The goal stays 60 fps
+in FIXED. At 270 lines the fight is ~50 fps.
+
 ## 2026-11-29: the launcher finds the game's folder by itself
 
 - A player on a POCO F7 (HyperOS) could not choose the game's folder: the system's folder picker opened on the
