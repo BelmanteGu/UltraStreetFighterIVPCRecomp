@@ -139,12 +139,6 @@ final class MenuPages {
         info("a_pack", "PACOTE DE CONQUISTAS", "ACHIEVEMENT PACK", "Nomes, textos e ícones das conquistas, do seu Steam.\nSem ele, só o código de cada uma e nenhum ícone.", "Names, texts and icons of the achievements, from your Steam.\nWithout it, only each one's code and no icon.", "");
         action("a_import", "IMPORTAR PACOTE", "IMPORT PACK", "O .zip feito no PC: tools/achievements_pack.py --zip\n(também aparece no Station-Z, com os ícones).", "The .zip made on the PC: tools/achievements_pack.py --zip\n(Station-Z shows it too, with the icons).", "restore");
         action("a_export", "EXPORTAR", "EXPORT", "As conquistas em um arquivo para outros apps.", "The achievements as a file for other apps.", "save");
-        /* tests (AchTest): the game starts and unlocks still-locked ones itself, a few seconds after boot */
-        action("a_t1", "DESBLOQUEAR 1 CONQUISTA (TESTE)", "UNLOCK 1 ACHIEVEMENT (TEST)", "Teste: abre o jogo e desbloqueia uma conquista ainda bloqueada\n(a de verdade: o save, a exportação e o aviso).", "Test: starts the game and unlocks one still-locked achievement\n(the real thing: the save, the export and the toast).", "play");
-        action("a_t3", "DESBLOQUEAR 3 (TESTE)", "UNLOCK 3 (TEST)", "Teste: três de uma vez, para ver os avisos empilhados.", "Test: three at once, to see the toasts stack.", "play");
-        action("a_t5", "DESBLOQUEAR 5 (TESTE)", "UNLOCK 5 (TEST)", "Teste: cinco de uma vez, para ver os avisos empilhados.", "Test: five at once, to see the toasts stack.", "play");
-        action("a_tall", "DESBLOQUEAR TODAS (100%) (TESTE)", "UNLOCK ALL (100%) (TEST)", "Teste: todas as que faltam, até 100%.", "Test: every one still locked, up to 100%.", "play");
-        action("a_treset", "ZERAR CONQUISTAS (TESTE)", "RESET ACHIEVEMENTS (TEST)", "Teste: abre o jogo com todas as conquistas bloqueadas de novo\n(o save do jogo continua).", "Test: starts the game with every achievement locked again\n(the game's save stays).", "reset");
 
         page("stats", "m_stats");
         info("s_time", "TEMPO DE JOGO", "PLAY TIME", "O tempo com o jogo aberto neste aparelho.", "The time with the game open on this device.", "");

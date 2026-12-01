@@ -57,8 +57,6 @@ public class LauncherActivity extends Activity implements EditorView.Host {
     private MenuArt art;
     private EditorView editor;
     private boolean autoLaunching, started;
-    /** the achievement test to hand to the game once the cloud gate answers */
-    private String pendingAchTest;
     private volatile boolean artBusy, artLoaded;
     private String stick = "";
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -195,13 +193,9 @@ public class LauncherActivity extends Activity implements EditorView.Host {
         return null;
     }
 
-    void startGame() { startGame(null); }
-
-    /** achTest: the CONQUISTAS page's test (AchTest: ids to unlock, or "reset"), null for a plain game */
-    void startGame(String achTest) {
+    void startGame() {
         if (started || cannotPlay() != null) return;
         started = true;
-        pendingAchTest = achTest;
         /* Station-Z cloud saves first (CloudLink): it answers at once when Station-Z is not installed or has no plan,
            and asks the player when the cloud's save differs, before the game reads its save. */
         try {
@@ -228,8 +222,7 @@ public class LauncherActivity extends Activity implements EditorView.Host {
             }
             final br.com.stationz.cloud.StationOnline.Room r = room;
             ui.post(() -> {
-                Intent i = new Intent(this, GameActivity.class).putExtra(GameActivity.EXTRA_AUTOSTART, autoLaunching)
-                        .putExtra(GameActivity.EXTRA_ACH_TEST, pendingAchTest);
+                Intent i = new Intent(this, GameActivity.class).putExtra(GameActivity.EXTRA_AUTOSTART, autoLaunching);
                 if (r != null && !r.isForOtherGame(getPackageName())) Online.putRoom(i, r);
                 startActivity(i);
                 finish();                                                   /* the app icon then goes back to the game */

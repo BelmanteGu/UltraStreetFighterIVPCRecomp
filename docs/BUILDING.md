@@ -85,9 +85,8 @@ the first time it takes the runtime's `<data>/net_id.txt`), and holds a Wi-Fi mu
 the LAN broadcast search reaches the phone. A PC's firewall usually drops a match hosted on the PC: host it on the
 phone or tablet, or allow UDP 47610-47625 on the PC. `<data>/env.txt` is read after these and wins.
 
-**Achievement tests** (CONQUISTAS, rows marked TESTE): "Desbloquear 1 / 3 / 5 / todas (100%)" start the game with
-`USF_ACH_TEST` set to that many still-locked ids (read from `<data>/achievements/state.json`; the game unlocks them
-itself a few seconds after boot), "Zerar conquistas" with `USF_ACH_RESET=1`.
+**Achievement tests** (development only; the app has no such rows since 2026-11-30): put `USF_ACH_TEST=<ids>` (the
+game unlocks them itself a few seconds after boot) or `USF_ACH_RESET=1` in `<data>/env.txt`.
 
 The art code also runs on the PC, against your Steam copy, and is compared with the Python tools' output (every
 pixel, every glyph's points, advance and code):

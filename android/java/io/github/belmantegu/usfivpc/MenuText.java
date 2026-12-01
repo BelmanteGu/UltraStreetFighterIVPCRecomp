@@ -57,7 +57,6 @@ final class MenuText {
         t("nonet", "SEM REDE", "NO NETWORK");
         t("t_ok", "OK", "OK");
         t("play", "JOGAR", "PLAY");
-        t("achAll", "Todas as conquistas já estão desbloqueadas.", "Every achievement is unlocked already.");
         t("t_cancel", "CANCELAR", "CANCEL");
         t("t_def", "PADRÃO", "DEFAULT");
         t("t_peer_hint", "vazio: procurar na rede", "empty: search the network");
