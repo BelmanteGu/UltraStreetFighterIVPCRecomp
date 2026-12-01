@@ -188,11 +188,18 @@ void dxb_after_present(void *dev, void *chain) {
     struct timespec t, ct;
     clock_gettime(CLOCK_MONOTONIC, &t);
     clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ct);
+    static struct timespec lastc;
+    static int framelog = -1;                            /* USF_FRAMELOG=1 (analysis): each frame over 50 ms */
+    if (framelog < 0) framelog = getenv("USF_FRAMELOG") != NULL;
     if (last.tv_sec) {
         double ft = (double)(t.tv_sec - last.tv_sec) * 1e3 + (double)(t.tv_nsec - last.tv_nsec) / 1e6;
         if (ft > worst) worst = ft;
+        if (framelog && ft > 50.0)
+            fprintf(stderr, "usf: slow frame %u: %.1f ms, this thread's cpu %.1f ms, %u draws\n", g_dev.frames, ft,
+                    (double)(ct.tv_sec - lastc.tv_sec) * 1e3 + (double)(ct.tv_nsec - lastc.tv_nsec) / 1e6, g_dev.draws);
     }
     last = t;
+    lastc = ct;
     if (!t0.tv_sec) { t0 = t; c0 = ct; f0 = g_dev.frames; d0 = g_dev.draws; }
     double el = (double)(t.tv_sec - t0.tv_sec) * 1e3 + (double)(t.tv_nsec - t0.tv_nsec) / 1e6;
     if (el >= 2000.0) {
