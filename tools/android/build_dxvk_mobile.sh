@@ -6,8 +6,8 @@
 # usage: sh tools/android/build_dxvk_mobile.sh      needs: NDK r28c, cmake, ninja, the SDL3 3.4 Android build
 set -e
 NDK=${NDK:-$HOME/Android/Sdk/ndk/28.2.13676358}
-SDL3_SRC=${SDL3_SRC:-$HOME/Documentos/Projetos/Recomps/Castlevania/private/third_party/SDL3-3.4.0}
-SDL3_ANDROID=${SDL3_ANDROID:-$HOME/Documentos/Projetos/Recomps/Castlevania/private/build-android/sdl3}
+SDL3_SRC=${SDL3_SRC:-$PWD/private/deps/SDL3-3.4.0}
+SDL3_ANDROID=${SDL3_ANDROID:-$PWD/private/deps/sdl3-android}
 SRC=$PWD/private/deps/dxvk-mobile
 B=$PWD/private/android/dxvk-mobile
 OUT=$PWD/private/android/lib/arm64-v8a

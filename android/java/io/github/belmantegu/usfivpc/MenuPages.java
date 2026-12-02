@@ -46,7 +46,7 @@ final class MenuPages {
     /** the pause's pages (pause-game.js's OPT_PAGES, with ONLINE) */
     static final String[] IN_GAME = {"gfx", "game", "ctl", "net"};
     /** rows that only apply when the game starts: changed during a game, they get the REINICIAR badge in the pause */
-    static final java.util.Set<String> RESTART = new java.util.HashSet<>(java.util.Arrays.asList("movies", "scale", "gmode", "gdriver", "gframes", "gvsync",
+    static final java.util.Set<String> RESTART = new java.util.HashSet<>(java.util.Arrays.asList("movies", "scale", "gmode", "gdriver", "gframes", "gvsync", "gcompat",
             "gshadow", "gsoft", "gblur", "gdof", "gparticle", "gmodel", "gstage", "glean", "net", "netname", "netpeer"));
     private static final java.util.Set<String> HOME_ONLY = new java.util.HashSet<>(java.util.Collections.singletonList("autostart"));
     static final String[][] MENU = {{"m_play", "d_play"}, {"m_opts", "d_opts"}, {"m_ach", "d_ach"}, {"m_stats", "d_stats"},
@@ -86,6 +86,7 @@ final class MenuPages {
         choice("gdriver", "DRIVER DA GPU", "GPU DRIVER", "Automático: Turnip nas Adreno cujo driver não tem o formato\nde textura do jogo; senão o do celular.", "Automatic: Turnip on Adrenos whose own driver lacks the game's\ntexture format, else the phone's.", "auto", "system", "turnip");
         choice("gframes", "TAXA DE QUADROS", "FRAME RATE", "30: imagem estável em celulares que não chegam a 60.\nA luta fica sempre na velocidade certa.", "30: an even picture on phones that cannot reach 60.\nThe fight always keeps its speed.", "f60", "f30");
         choice("gvsync", "VSYNC", "VSYNC", "Ligado: o ritmo da tela, o mais estável. Desligado: um limitador\nde tempo, sem esperar a tela.", "On: the panel's pace, the steadiest. Off: a time limiter,\nnot waiting for the panel.", "on", "off");
+        choice("gcompat", "COMPATIBILIDADE DA GPU", "GPU COMPATIBILITY", "Ligue se aparecer chuvisco ou imagem corrompida. Desliga duas\notimizações da GPU (um pouco mais lento).", "Turn on if noise or a garbled picture shows. Turns off two GPU\nspeed-ups (a little slower).", "off", "on");
         choice("scale", "ESCALA DE RESOLUÇÃO", "RESOLUTION SCALE", "Em que resolução o jogo desenha: menor é mais rápido.\nVale na próxima abertura.", "What the game draws at: lower is faster.\nApplies at the next start.", "s270", "s360", "s540", "s720", "s900", "s1080");
         choice("gshadow", "SOMBRAS", "SHADOWS", "As sombras dos personagens.", "The characters' shadows.", OLMH);
         choice("gsoft", "SOMBRAS SUAVES", "SOFT SHADOWS", "Bordas das sombras desfocadas.", "Blurred shadow edges.", OLMH);
@@ -224,7 +225,7 @@ final class MenuPages {
 
     /** X on an Options page: its rows back to the app's defaults (Graphics: the Performance mode, the automatic driver). */
     static void defaults(Context c, String id) {
-        if (id.equals("gfx")) { Settings.set(c, "gmode", "performance"); Settings.set(c, "gdriver", "auto"); Settings.set(c, "gframes", "f60"); Settings.set(c, "gvsync", "on"); }
+        if (id.equals("gfx")) { Settings.set(c, "gmode", "performance"); Settings.set(c, "gdriver", "auto"); Settings.set(c, "gframes", "f60"); Settings.set(c, "gvsync", "on"); Settings.set(c, "gcompat", "off"); }
         Page p = PAGES.get(id);
         if (p != null) for (Row r : p.rows) if (DEF.containsKey(r.key)) Settings.set(c, r.key, DEF.get(r.key));
     }

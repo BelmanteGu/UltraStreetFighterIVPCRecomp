@@ -11,7 +11,7 @@ SDK=${SDK:-$HOME/Android/Sdk}
 BT=$SDK/build-tools/35.0.0
 JAR=$SDK/platforms/android-35/android.jar
 JDK=${JDK:-$HOME/Documentos/Projetos/Recomps/Skullgirls/deps/jdk}
-SDL3_SRC=${SDL3_SRC:-$HOME/Documentos/Projetos/Recomps/Castlevania/private/third_party/SDL3-3.4.0}   # its Java (zlib)
+SDL3_SRC=${SDL3_SRC:-$PWD/private/deps/SDL3-3.4.0}   # its Java (zlib)
 W=private/android/apk
 export PATH="$JDK/bin:$PATH"   # d8 and apksigner run on Java
 rm -rf $W; mkdir -p $W/res $W/gen $W/classes $W/compiled $W/assets

@@ -9,8 +9,8 @@
 set -e
 NDK=${NDK:-$HOME/Android/Sdk/ndk/28.2.13676358}
 TC=$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin
-SDL3_SRC=${SDL3_SRC:-$HOME/Documentos/Projetos/Recomps/Castlevania/private/third_party/SDL3-3.4.0}
-SDL3_ANDROID=${SDL3_ANDROID:-$HOME/Documentos/Projetos/Recomps/Castlevania/private/build-android/sdl3}
+SDL3_SRC=${SDL3_SRC:-$PWD/private/deps/SDL3-3.4.0}
+SDL3_ANDROID=${SDL3_ANDROID:-$PWD/private/deps/sdl3-android}
 OUT=private/android/lib/arm64-v8a
 OBJ=private/android/obj
 CC="$TC/clang --target=aarch64-linux-android29"

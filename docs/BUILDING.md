@@ -44,6 +44,8 @@ Enter = Start, Backspace / Esc = Back, Q / E = 3 punches / 3 kicks. Controllers 
 ## Android (arm64)
 
 Needs the Android SDK (build-tools 35, platform 35), NDK r28c, a JDK 17 and an SDL3 3.4 Android build. No Gradle.
+SDL3 is taken from `private/deps/SDL3-3.4.0` (the source tree: headers and Java) and `private/deps/sdl3-android`
+(its arm64 `libSDL3.so`); `SDL3_SRC` / `SDL3_ANDROID` point elsewhere.
 
 ```sh
 sh tools/android/build_dxvk_mobile.sh   # libdxvk_d3d9.so: DXVK for Vulkan 1.1 (dxvk-native 1.9.2b + mobile patches)

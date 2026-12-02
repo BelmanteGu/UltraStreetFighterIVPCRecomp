@@ -3,6 +3,21 @@
 Dated entries, newest first. Each entry says what was done, what was verified (and where) and links its study and
 screenshots.
 
+## 2026-12-01: Graphics options: frame rate, vsync, GPU compatibility; the long page scrolls
+
+![The Graphics page on the Galaxy S23 with the new rows](media/m22-graphics-options-s23.jpg)
+
+- **TAXA DE QUADROS 60 / 30**: the game stays FIXED (its logic at 60 steps a second; at 30 it runs 2 per frame:
+  checked on the PC, the attract demo's fight starts at the same second at 30 and 60). On a 60 Hz panel each frame is
+  shown for 2 vblanks (present interval 2), not paced by the time limiter (28.4 fps, uneven, on the A32).
+- **VSYNC on / off**: off paces the frames with DXVK's time limiter (`USF_VSYNC_OFF`), not the panel.
+- **COMPATIBILIDADE DA GPU** (off by default): `DXVK_FRAG_BARRIERS=0` and `DXVK_FB_CACHE=0`. For a noise seen on a
+  Galaxy S23 over the online RECORDS screen (the background, a copy of the last fight frame, garbled and changing each
+  frame). That S23 runs the Turnip driver: the first thing to try is GPU DRIVER = DO CELULAR. Not reproduced here yet.
+- The CONQUISTAS page's test rows are gone (release).
+- Options pages show at most 11 rows above the description and scroll with the selection (▲ / ▼).
+- SDL3 (source and arm64 build) now in `private/deps` (the Castlevania folders it came from were reorganised).
+
 ## 2026-11-30: MULTIPLAYER BATTLE no longer stops the game the first time (GetProductInfo)
 
 - Two players (a nubia NX769J, Adreno 750, and a Xiaomi 25053PC47G, Adreno 825) saw the app close after the game's

@@ -33,6 +33,10 @@ final class Graphics {
     /** VSYNC: on, the panel paces the frames (60 Hz asked by GameActivity; 30 = 2 vblanks a frame); off, DXVK's time
      *  limiter does (USF_VSYNC_OFF), without waiting for the panel (MAILBOX: still no tearing). */
     static final String[] VSYNC = {"on", "off"};
+    /** GPU compatibility (off by default: every phone tested is fine without it): turns off DXVK's two Android
+     *  speed-ups that touch how passes wait for each other, the fragment-only barriers (DXVK_FRAG_BARRIERS=0) and the
+     *  framebuffer cache (DXVK_FB_CACHE=0). For the noise seen on a Galaxy S23 over the online RECORDS screen. */
+    static final String[] COMPAT = {"off", "on"};
 
     /** a mode's values: the 7 game keys, then the resolution scale and lean sampling */
     private static String[] preset(String mode) {
@@ -45,7 +49,7 @@ final class Graphics {
 
     private static SharedPreferences app(Context c) { return c.getSharedPreferences(Settings.APP, Context.MODE_PRIVATE); }
 
-    static boolean handles(String key) { return key.startsWith("g") && (key.equals("gmode") || key.equals("gdriver") || key.equals("gframes") || key.equals("gvsync") || key.equals("glean") || index(key) >= 0); }
+    static boolean handles(String key) { return key.startsWith("g") && (key.equals("gmode") || key.equals("gdriver") || key.equals("gframes") || key.equals("gvsync") || key.equals("gcompat") || key.equals("glean") || index(key) >= 0); }
 
     private static int index(String key) {
         for (int i = 0; i < KEYS.length; i++) if (KEYS[i][0].equals(key)) return i;
@@ -60,6 +64,7 @@ final class Graphics {
         if (key.equals("gdriver")) return app(c).getString("gdriver", "auto");
         if (key.equals("gframes")) return app(c).getString("gframes", "f60");
         if (key.equals("gvsync")) return app(c).getString("gvsync", "on");
+        if (key.equals("gcompat")) return app(c).getString("gcompat", "off");
         String m = mode(c), def;
         String[] p = preset(m.equals("custom") ? "performance" : m);
         if (key.equals("glean")) def = p[8];
@@ -78,7 +83,7 @@ final class Graphics {
                 e.putString("scale", p[7]);
                 e.putString("glean", p[8]);
             }
-        } else if (key.equals("gdriver") || key.equals("gframes") || key.equals("gvsync")) {
+        } else if (key.equals("gdriver") || key.equals("gframes") || key.equals("gvsync") || key.equals("gcompat")) {
             e.putString(key, v);
         } else {
             if (!mode(c).equals("custom")) {              /* keep the other values of the mode left */
@@ -97,6 +102,7 @@ final class Graphics {
         if (key.equals("gdriver")) return DRIVERS;
         if (key.equals("gframes")) return FRAMES;
         if (key.equals("gvsync")) return VSYNC;
+        if (key.equals("gcompat")) return COMPAT;
         int i = index(key);
         String[] v = new String[KEYS[i].length - 2];
         System.arraycopy(KEYS[i], 2, v, 0, v.length);
@@ -105,12 +111,15 @@ final class Graphics {
 
     /** The runtime's switches for these options, as name / value pairs (GameActivity sets them before the game). */
     static String[][] env(Context c) {
-        String[][] out = new String[KEYS.length + 4][];
+        String[][] out = new String[KEYS.length + 6][];
         for (int i = 0; i < KEYS.length; i++) out[i] = new String[] {"USF_GFX_" + KEYS[i][1], get(c, KEYS[i][0]).toUpperCase()};
         out[KEYS.length] = new String[] {"USF_GPU_DRIVER", get(c, "gdriver")};
         out[KEYS.length + 1] = new String[] {"DXVK_LEAN_SAMPLING", get(c, "glean").equals("true") ? "1" : "0"};
         out[KEYS.length + 2] = new String[] {"USF_FPS", get(c, "gframes").equals("f30") ? "30" : null};
         out[KEYS.length + 3] = new String[] {"USF_VSYNC_OFF", get(c, "gvsync").equals("off") ? "1" : null};
+        boolean compat = get(c, "gcompat").equals("on");
+        out[KEYS.length + 4] = new String[] {"DXVK_FRAG_BARRIERS", compat ? "0" : null};
+        out[KEYS.length + 5] = new String[] {"DXVK_FB_CACHE", compat ? "0" : null};
         return out;
     }
 }

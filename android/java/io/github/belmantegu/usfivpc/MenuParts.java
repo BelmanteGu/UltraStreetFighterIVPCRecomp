@@ -146,6 +146,9 @@ final class MenuParts {
      * (further for longer ones), the selected row on the red brush; each row comes in from the left. A value wider than
      * its column gets a smaller font, then an ellipsis. marks: the pause's (null: none).
      */
+    /** the rows a page shows at once: from y 146, 48 px each, above the description at 740 */
+    static final int MAX_ROWS = 11;
+
     void rows(Canvas c, long now, List<MenuPages.Row> rows, int sel, long T, float A, Map<String, String> info, Marks marks,
               IntConsumer tapRow, ArrowTap tapArrow) {
         st.font(art.rodin, 33, MenuStyle.WHITE, 0, Paint.Align.LEFT);
@@ -153,9 +156,16 @@ final class MenuParts {
         for (MenuPages.Row r : rows) widest = Math.max(widest, st.width(r.label(ctx)));
         if (marks != null) { st.font(art.rodin, 26, MenuStyle.WHITE, 0, Paint.Align.LEFT); mark = st.width(" ↻"); }
         float col = 154 + Math.max(330, widest + mark + 40);
-        for (int i = 0; i < rows.size(); i++) {
+        /* at most MAX_ROWS rows above the description (y 740): a longer page scrolls with the selection, ▲ / ▼ mark
+           the rows out of sight (Graphics has 14 rows since the frame rate, vsync and GPU compatibility ones) */
+        int n = rows.size(), first = n <= MAX_ROWS ? 0 : Math.max(0, Math.min(sel - MAX_ROWS + 2, n - MAX_ROWS));
+        int last = Math.min(n, first + MAX_ROWS);
+        st.font(art.rodin, 26, MenuStyle.WHITE, 0, Paint.Align.LEFT);
+        if (first > 0) st.text(c, "▲", 104, st.base(146, 48), .7f * A, MenuStyle.GAME);
+        if (last < n) st.text(c, "▼", 104, st.base(146 + (MAX_ROWS - 1) * 48, 48), .7f * A, MenuStyle.GAME);
+        for (int i = first; i < last; i++) {
             MenuPages.Row r = rows.get(i);
-            float pi = p(now, T, 3 + i * .6f, 8, EASE_OUT), a = A * pi, dx = -80 * (1 - pi), top = 146 + i * 48;
+            float pi = p(now, T, 3 + (i - first) * .6f, 8, EASE_OUT), a = A * pi, dx = -80 * (1 - pi), top = 146 + (i - first) * 48;
             if (i == sel) st.pic(c, "item", 154 - 300 + dx, top - 48, 973, 150, .78f * a);
             boolean plainSel = art.bare() && i == sel;
             st.font(art.rodin, 33, plainSel ? 0xFFFF5A3C : MenuStyle.WHITE, 0, Paint.Align.LEFT);
