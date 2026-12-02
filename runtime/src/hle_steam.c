@@ -2,8 +2,8 @@
  * SteamUtils006, STEAMAPPS006, STEAMUSERSTATS011, STEAMREMOTESTORAGE012, SteamMatchMaking009, SteamNetworking005).
  *
  * Why: there is no Steam client on Android, and the port plays offline. The game is still read from the user's own
- * Steam installation. SteamAPI_Init succeeds, the user is "logged on" with a fixed local id, every DLC folder that
- * is installed counts as owned, stats are "received" (the game waits for that callback); lobbies and P2P answer
+ * Steam installation. SteamAPI_Init succeeds, the user is "logged on" with a fixed local id, every DLC counts as
+ * owned except costume packs whose folder is not in the game folder (apps_owned), stats are "received" (the game waits for that callback); lobbies and P2P answer
  * "nothing" unless online play over our own network is on (net.h). Remote Storage (the game's progress and replays) is local files
  * in <data>/remote/, each written atomically, and every write tells the export for other apps (ach_export.c).
  * Callbacks are queued (steam_post_callback) and delivered by SteamAPI_RunCallbacks through CCallbackBase's
@@ -188,6 +188,32 @@ static uint32_t guest_str(uint32_t *slot, const char *s) {
     return *slot;
 }
 static uint32_t apps_GetCurrentGameLanguage(CPU *c, uint32_t a) { (void)c; (void)a; return guest_str(&str_english, "english"); }
+/* BIsSubscribedApp / BIsDlcInstalled: an app id is owned unless it is a costume pack whose files are not in the
+ * game folder. The game asks for 39 ids at start (the table at 0xA4FE40); each costume pack unlocks one costume
+ * number for a list of characters (0x4165B0: 45790 -> ZGF, ...): 45790-45798 the 4th costume, in dlc/02_costume;
+ * 308261-308269, 331350-331358, 344170-344178 the 5th, 6th and 7th, in dlc/04_costume (costumes 1-3 are in
+ * resource/). The phone package leaves both folders out (5 GB): answering "owned" made the game load an online
+ * opponent's costume it does not have and hang on the loading screen (reported with Akuma). Told the truth, the game
+ * shows such an opponent in a costume it has, as the PC game does without the packs. 301660 / 306610 (Ultra) and the
+ * rest stay owned. */
+static uint32_t apps_owned(CPU *c, uint32_t a) {
+    (void)c;
+    uint32_t id = ARG(0);
+    const char *dir = id >= 45790 && id <= 45798 ? "dlc/02_costume"
+                    : (id >= 308261 && id <= 308269) || (id >= 331350 && id <= 331358) || (id >= 344170 && id <= 344178)
+                    ? "dlc/04_costume" : NULL;
+    if (!dir) return 1;
+    static int have[2] = {-1, -1};
+    int k = dir[5] == '2' ? 0 : 1;
+    if (have[k] < 0) {
+        char p[1200];
+        struct stat st;
+        snprintf(p, sizeof p, "%s/%s", g_game_dir, dir);
+        have[k] = !stat(p, &st) && S_ISDIR(st.st_mode);
+        fprintf(stderr, "usf: steam: costume packs in %s: %s\n", dir, have[k] ? "owned" : "not in the game folder");
+    }
+    return (uint32_t)have[k];
+}
 
 #define NSLOTS 96
 /* ---- ISteamRemoteStorage012 as local files (~/.local/share/usfiv-pc/remote/<name>) ---- */
@@ -301,7 +327,7 @@ static HleFn t_storage[NSLOTS] = {[0] = rs_write, [1] = rs_read, [2] = ret1, [3]
                                   [11] = ret1, [12] = rs_size, [13] = rs_timestamp, [15] = rs_count,
                                   [16] = rs_name_and_size, [17] = rs_quota, [18] = ret1, [19] = ret1};
 static HleFn t_apps[NSLOTS] = {[0] = ret1, [1] = ret0, [2] = ret0, [3] = ret0, [4] = apps_GetCurrentGameLanguage,
-                               [6] = ret1, [7] = ret1, [19] = ret1};              /* subscribed, DLC installed */
+                               [6] = apps_owned, [7] = apps_owned, [19] = ret1};   /* subscribed, DLC installed */
 static HleFn t_none[NSLOTS];
 
 static uint32_t get(uint32_t *slot, const char *name, HleFn *t) {

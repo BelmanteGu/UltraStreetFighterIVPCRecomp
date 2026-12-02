@@ -3,6 +3,18 @@
 Dated entries, newest first. Each entry says what was done, what was verified (and where) and links its study and
 screenshots.
 
+## 2026-12-02: online matches hung loading some characters (Akuma): costume packs the phone does not have
+
+- Reported: online, some characters (Akuma) never finished loading. Cause: the runtime told the game every DLC was
+  owned, but the phone package leaves out the costume packs (`dlc/02_costume`: costume 4, `dlc/04_costume`:
+  costumes 5-7; costumes 1-3 are in `resource/`). An opponent in such a costume made the game load files it does not
+  have. The game asks for 39 app ids at start (table at 0xA4FE40); the handler at 0x4165B0 shows each costume pack
+  unlocking one costume number for a list of characters: 45790-45798 the 4th, 308261-308269 / 331350-331358 /
+  344170-344178 the 5th-7th.
+- `hle_steam.c` `apps_owned`: those ids are owned only when their folder is in the game folder. Checked on the PC:
+  the Steam folder says owned for both, the phone package (`USFIV_GAME=private/pack/USFIV`) says not in the game
+  folder, and the attract demo's fight runs at 60 fps with either. Not yet checked in an online match.
+
 ## 2026-12-01: Graphics options: frame rate, vsync, GPU compatibility; the long page scrolls
 
 ![The Graphics page on the Galaxy S23 with the new rows](media/m22-graphics-options-s23.jpg)
