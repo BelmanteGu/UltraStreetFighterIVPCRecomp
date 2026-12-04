@@ -57,6 +57,30 @@ final class GameFiles {
 
     boolean gameReady() { return isGame(gameDir()); }
 
+    /**
+     * Whether the folder's SSFIV.exe is the one the port is recompiled from: the Steam build of 21 April 2015 (the
+     * last Ultra update; PE timestamp 0x5536698C, entry 0x4CCC2B). Another build (an older patch, a repack) has its
+     * code elsewhere: the game stopped at its first instruction and the app closed without a word (two Xiaomi
+     * reports, entry 0x4C522B). Reads the header only. True when the file cannot be read (the game then says why).
+     */
+    static boolean exeSupported(File dir) {
+        File exe = null;
+        String[] names = dir == null ? null : dir.list();
+        if (names != null) for (String n : names) if (n.equalsIgnoreCase("SSFIV.exe")) exe = new File(dir, n);
+        if (exe == null) return true;
+        try (java.io.RandomAccessFile f = new java.io.RandomAccessFile(exe, "r")) {
+            f.seek(0x3C);
+            int pe = Integer.reverseBytes(f.readInt());
+            f.seek(pe + 8);
+            int stamp = Integer.reverseBytes(f.readInt());
+            f.seek(pe + 24 + 16);
+            int entry = Integer.reverseBytes(f.readInt());
+            return stamp == 0x5536698C && entry == 0x4CCC2B;
+        } catch (IOException | RuntimeException e) {
+            return true;
+        }
+    }
+
     /** A folder holding SSFIV.exe (any case). */
     static boolean isGame(File dir) {
         String[] names = dir == null ? null : dir.list();

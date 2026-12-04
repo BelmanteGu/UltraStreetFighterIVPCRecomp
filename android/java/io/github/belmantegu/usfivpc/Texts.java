@@ -124,6 +124,8 @@ final class Texts {
         t("artMaking", "PREPARING THE GAME'S PICTURES… %1$d / %2$d", "PREPARANDO AS IMAGENS DO JOGO… %1$d / %2$d");
         t("artFailed", "THE GAME'S PICTURES COULD NOT BE MADE: %s", "NÃO FOI POSSÍVEL PREPARAR AS IMAGENS DO JOGO: %s");
         t("allowShort", "Allow \"access to all files\", then come back", "Permita \"acesso a todos os arquivos\" e volte");
+        t("wrongExe", "This SSFIV.exe is another version: the port needs the one from Steam, updated (Ultra Street Fighter IV, 2015). Copy the folder from your Steam installation again.",
+                "Esse SSFIV.exe é de outra versão: o port precisa do executável da Steam, atualizado (Ultra Street Fighter IV, de 2015). Copie de novo a pasta da sua instalação da Steam.");
         t("notGameShort", "No SSFIV.exe in that folder", "Essa pasta não tem o SSFIV.exe");
         t("achNone", "No achievements file yet: play once", "Ainda sem arquivo de conquistas: jogue uma vez");
         t("achSaved", "Achievements saved", "Conquistas salvas");

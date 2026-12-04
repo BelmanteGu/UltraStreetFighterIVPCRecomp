@@ -190,6 +190,7 @@ public class LauncherActivity extends Activity implements EditorView.Host {
     String cannotPlay() {
         if (!files.gameReady()) return Texts.get(this, "locked");
         if (files.outsideApp() && !files.storageAllowed()) return Texts.get(this, "allowShort");
+        if (!GameFiles.exeSupported(files.gameDir())) return Texts.get(this, "wrongExe");
         return null;
     }
 

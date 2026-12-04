@@ -10,7 +10,7 @@ set -e
 SDK=${SDK:-$HOME/Android/Sdk}
 BT=$SDK/build-tools/35.0.0
 JAR=$SDK/platforms/android-35/android.jar
-JDK=${JDK:-$HOME/Documentos/Projetos/Recomps/Skullgirls/deps/jdk}
+JDK=${JDK:-$(ls -d $HOME/.local/jdk/jdk-21* 2>/dev/null | head -1)}   # a JDK 17 or newer (javac, d8, apksigner)
 SDL3_SRC=${SDL3_SRC:-$PWD/private/deps/SDL3-3.4.0}   # its Java (zlib)
 W=private/android/apk
 export PATH="$JDK/bin:$PATH"   # d8 and apksigner run on Java
