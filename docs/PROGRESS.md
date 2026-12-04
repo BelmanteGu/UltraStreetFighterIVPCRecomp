@@ -3,6 +3,23 @@
 Dated entries, newest first. Each entry says what was done, what was verified (and where) and links its study and
 screenshots.
 
+## 2026-12-04: players' reports: another SSFIV.exe; costumes the phone package leaves out
+
+![Character customize with the phone package: no costume row](media/m23-customize-without-costume-packs.jpg)
+
+- **Two Xiaomi phones (Dimensity 8300 / 8450) closed at once**: their `SSFIV.exe` is another build (entry 0x4C522B;
+  the Steam build of April 2015 is PE timestamp 0x5536698C, entry 0x4CCC2B), from folders like "PC Games" / "xapkz".
+  The recompiled code is that one build's: the game stopped at its first instruction. The launcher now reads the
+  executable's header (`GameFiles.exeSupported`) and refuses another build with a message.
+- **Costumes that crashed the game**: with the costume packs reported not owned when their folders are missing
+  (2026-12-02), the game itself hides the costume row (checked on the PC with the phone package, Arcade, Juri:
+  CHARACTER CUSTOMIZE shows color, personal action and win quote only). Trade-off: the costume row is gone, also for
+  the base alternate costumes.
+- A Galaxy A07 (Helio G99, Mali-G57, 3.5 GB) crashed natively (SIGSEGV); the diagnostics' 16 KB trace stops before
+  the crashing thread. Not found yet.
+- Test tooling: `USF_INPUT_CMD` presses are counted in frames (the game polls the pad several times a frame).
+- `build_apk.sh`: the JDK from `~/.local/jdk` (the folder it came from is gone).
+
 ## 2026-12-02: online matches hung loading some characters (Akuma): costume packs the phone does not have
 
 - Reported: online, some characters (Akuma) never finished loading. Cause: the runtime told the game every DLC was

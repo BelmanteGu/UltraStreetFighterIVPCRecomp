@@ -89,19 +89,27 @@ int usf_shot_request;
 static uint16_t keys_bits(const char *k, uint8_t *lt, uint8_t *rt);
 static uint16_t remote(uint8_t *lt, uint8_t *rt) {
     static FILE *f;
-    static int tried, hold;
+    static int tried, busy;
+    static uint32_t since;
     static char cur[32], line[64];
     const char *path = usf_env("USF_INPUT_CMD");
     if (!path) return 0;
     if (!f && !tried) { tried = 1; f = fopen(path, "r"); if (f) fseek(f, 0, SEEK_END); }
     if (!f) { f = fopen(path, "r"); if (!f) return 0; }
-    if (hold > 0) { hold--; return hold >= 6 ? keys_bits(cur, lt, rt) : 0; }
+    /* a press: 6 frames down, 6 up, counted in frames (the game polls the pad several times a frame: counting
+       polls made a press shorter than a frame, and some menus never saw it) */
+    if (busy) {
+        uint32_t d = g_dev.frames - since;
+        if (d < 12) return d < 6 ? keys_bits(cur, lt, rt) : 0;
+        busy = 0;
+    }
     clearerr(f);
     if (!fgets(line, sizeof line, f)) return 0;
     line[strcspn(line, "\r\n")] = 0;
     if (!strcmp(line, "SHOT")) { usf_shot_request = 1; return 0; }
     snprintf(cur, sizeof cur, "%s", line);
-    hold = 12;
+    busy = 1;
+    since = g_dev.frames;
     return keys_bits(cur, lt, rt);
 }
 static uint16_t keys_bits(const char *k, uint8_t *lt, uint8_t *rt) {
