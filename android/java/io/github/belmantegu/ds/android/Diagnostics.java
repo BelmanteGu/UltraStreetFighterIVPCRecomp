@@ -304,9 +304,12 @@ public final class Diagnostics {
                 try (InputStream in = i.getTraceInputStream()) {
                     if (in != null) {
                         ++traces;
-                        byte[] buf = new byte[16 << 10];
-                        int n = in.read(buf);
-                        if (n > 0) s.append("--- trace (first 16 KB) ---\n").append(new String(buf, 0, n, StandardCharsets.UTF_8)).append("\n--- end ---\n");
+                        /* the whole trace, up to 1 MB: a native crash's tombstone lists the threads in no set
+                           order, and its first 16 KB (read before) stopped before the crashing one (Galaxy A07) */
+                        byte[] buf = new byte[1 << 20];
+                        int n = 0;
+                        for (int r; n < buf.length && (r = in.read(buf, n, buf.length - n)) > 0; ) n += r;
+                        if (n > 0) s.append("--- trace (").append(n >> 10).append(" KB) ---\n").append(new String(buf, 0, n, StandardCharsets.UTF_8)).append("\n--- end ---\n");
                     }
                 } catch (IOException ignored) {
                     // no trace kept
