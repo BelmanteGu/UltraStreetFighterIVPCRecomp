@@ -3,6 +3,16 @@
 Dated entries, newest first. Each entry says what was done, what was verified (and where) and links its study and
 screenshots.
 
+## 2026-12-06: hitches on a Mali phone with 11 GB; DXT as RGBA8 where memory allows
+
+- A Xiaomi (Dimensity 8300, Mali-G615, 11 GB) that earlier had another SSFIV.exe now plays with the Steam one:
+  9 minutes, ~49 fps average at 720 lines (Balanced), but frames of 0.3-2.3 s now and then. Its GPU has no BC: each
+  DXT texture the game loads was re-encoded as ETC2 on the CPU while it loaded (etcpak), the likely cause.
+- `dxvk_bcemu.c`: ETC2 only under 6 GB of RAM (the 4 GB phones it was made for: A32, Tab S6 Lite, Redmi 10C);
+  with more, RGBA8 (a plain decode). `USF_ETC2=1 / 0` forces one. Not yet measured on such a phone.
+- Its "SIGNALED 9" exits (about 1 GB in use, 4 GB free) came after the app went to the background: the system's,
+  not a crash.
+
 ## 2026-12-04: players' reports: another SSFIV.exe; costumes the phone package leaves out
 
 ![Character customize with the phone package: no costume row](media/m23-customize-without-costume-packs.jpg)

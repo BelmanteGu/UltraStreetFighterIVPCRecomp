@@ -11,7 +11,8 @@
  * tools/android/dxvk_mobile_etc2.patch) and the runtime has the encoder (etcpak, Android builds: etc2_encode.cpp),
  * the decoded blocks are encoded again as ETC2 + EAC alpha (16 bytes a 4x4 block, a quarter of RGBA8, as the MK9
  * Android port does): the memory and the texture bandwidth the GPU reads stay close to DXT's (RGBA8 made a Galaxy
- * Tab S6 Lite's fight GPU-bound and its 4 GB short). USF_ETC2=0: RGBA8 instead.
+ * Tab S6 Lite's fight GPU-bound and its 4 GB short). Only under 6 GB of RAM: with more, RGBA8 (no encode while the
+ * game loads; USF_ETC2=1 / 0 forces ETC2 / RGBA8).
  * What it does not do: DXT volume textures.
  */
 #include <stdio.h>
@@ -38,9 +39,18 @@ void dxe_probe(void *d3d9) {
         int32_t r = (int32_t)dxb_method(d3d9, 10)(d3d9, 0, 1, 22, 0, 3, 0x31545844u, 0, 0, 0, 0, 0);
         emu = r < 0;
     }
-    if (emu > 0 && etc2_encode_rgba && !(getenv("USF_ETC2") && *getenv("USF_ETC2") == '0'))
+    /* ETC2 only where memory is short (under 6 GB: the 4 GB phones it was made for). Encoding is slow: each new
+       texture costs its encode while the game loads it, the 0.3-2.3 s hitches a Mali-G615 phone with 11 GB showed;
+       RGBA8 is a plain decode. USF_ETC2=1 / 0 forces one. */
+    const char *ee = getenv("USF_ETC2");
+    long mb = 0;
+    FILE *mi = fopen("/proc/meminfo", "r");
+    if (mi) { if (fscanf(mi, "MemTotal: %ld", &mb) != 1) mb = 0; fclose(mi); mb /= 1024; }
+    int want = ee && *ee ? *ee != '0' : mb > 0 && mb < 6 * 1024;
+    if (emu > 0 && etc2_encode_rgba && want)
         etc = (int32_t)dxb_method(d3d9, 10)(d3d9, 0, 1, 22, 0, 3, ETC2_RGBA, 0, 0, 0, 0, 0) >= 0;
-    if (emu > 0) fprintf(stderr, "usf: the GPU has no DXT textures: they are decoded on the CPU into %s\n", etc ? "ETC2" : "RGBA8");
+    if (emu > 0) fprintf(stderr, "usf: the GPU has no DXT textures: they are decoded on the CPU into %s (%ld MB of RAM)\n",
+                         etc ? "ETC2" : "RGBA8", mb);
 }
 int dxe_on(void) { return emu > 0; }
 int dxe_block(uint32_t f) { return f == 0x31545844u || f == 0x32545844u || f == 0x33545844u || f == 0x34545844u || f == 0x35545844u; }

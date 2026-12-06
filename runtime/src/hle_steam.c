@@ -202,7 +202,7 @@ static uint32_t apps_owned(CPU *c, uint32_t a) {
     const char *dir = id >= 45790 && id <= 45798 ? "dlc/02_costume"
                     : (id >= 308261 && id <= 308269) || (id >= 331350 && id <= 331358) || (id >= 344170 && id <= 344178)
                     ? "dlc/04_costume" : NULL;
-    if (!dir) return 1;
+    if (!dir || getenv("USF_DLC_ALL")) return 1;            /* USF_DLC_ALL=1 (tests): every pack owned */
     static int have[2] = {-1, -1};
     int k = dir[5] == '2' ? 0 : 1;
     if (have[k] < 0) {
