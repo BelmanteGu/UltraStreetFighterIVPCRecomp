@@ -75,6 +75,12 @@ int dxb_enabled(void) {
     {   /* the pipeline state cache in our data folder: pipelines made once, not hitching again at the next start */
         extern char g_data_dir[1024];
         if (!getenv("DXVK_STATE_CACHE_PATH")) setenv("DXVK_STATE_CACHE_PATH", g_data_dir, 1);
+        /* and the driver's own compiled pipelines (tools/android/dxvk_mobile_pipecache.patch, from the UMVC3 port):
+         * without them the state cache had the driver compile every pipeline again at each start (UMVC3 on a Galaxy
+         * A32: 75% of the CPU in the first fights) */
+        static char vkp[1100];
+        snprintf(vkp, sizeof vkp, "%s/usfiv.vkpipelines", g_data_dir);
+        setenv("DXVK_VK_PIPELINE_CACHE", vkp, 0);
     }
     /* the display hardware enlarges the picture (tools/android/dxvk_mobile_adreno_perf.patch): the window's buffers at
      * the game's back buffer size (the Resolution scale, hle_user32.c usf_screen_mode), not the screen's, so DXVK's

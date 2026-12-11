@@ -35,7 +35,7 @@ final class Graphics {
     static final String[] VSYNC = {"on", "off"};
     /** GPU compatibility (off by default: every phone tested is fine without it): turns off DXVK's two Android
      *  speed-ups that touch how passes wait for each other, the fragment-only barriers (DXVK_FRAG_BARRIERS=0) and the
-     *  framebuffer cache (DXVK_FB_CACHE=0). For the noise seen on a Galaxy S23 over the online RECORDS screen. */
+     *  framebuffer cache (DXVK_FB_CACHE=0), and the depth detach (DXVK_DS_DETACH=0). For the noise seen on a Galaxy S23 over the online RECORDS screen. */
     static final String[] COMPAT = {"off", "on"};
 
     /** a mode's values: the 7 game keys, then the resolution scale and lean sampling */
@@ -111,7 +111,7 @@ final class Graphics {
 
     /** The runtime's switches for these options, as name / value pairs (GameActivity sets them before the game). */
     static String[][] env(Context c) {
-        String[][] out = new String[KEYS.length + 6][];
+        String[][] out = new String[KEYS.length + 7][];
         for (int i = 0; i < KEYS.length; i++) out[i] = new String[] {"USF_GFX_" + KEYS[i][1], get(c, KEYS[i][0]).toUpperCase()};
         out[KEYS.length] = new String[] {"USF_GPU_DRIVER", get(c, "gdriver")};
         out[KEYS.length + 1] = new String[] {"DXVK_LEAN_SAMPLING", get(c, "glean").equals("true") ? "1" : "0"};
@@ -120,6 +120,7 @@ final class Graphics {
         boolean compat = get(c, "gcompat").equals("on");
         out[KEYS.length + 4] = new String[] {"DXVK_FRAG_BARRIERS", compat ? "0" : null};
         out[KEYS.length + 5] = new String[] {"DXVK_FB_CACHE", compat ? "0" : null};
+        out[KEYS.length + 6] = new String[] {"DXVK_DS_DETACH", compat ? "0" : null};
         return out;
     }
 }
