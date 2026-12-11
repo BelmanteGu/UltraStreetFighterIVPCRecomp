@@ -1,13 +1,16 @@
 # USFIV (Android): frame interpolation, DXVK_INTERP=1 (set by the runtime for FRAME RATE 120 on a 120 Hz panel):
 #  the game presents 60 frames with present interval 2; the first of the 2 vblanks shows a frame made between the
-#  previous and the current one: block motion from the middle (dxvk_interp_motion.frag, 16x16 blocks, coarse +-32 px
-#  then +-3 px), then the frame in between (dxvk_interp_mid.frag), the current frame where the two disagree.
+#  previous and the current one. Every frame: its brightness at a quarter size (dxvk_interp_luma.frag); then the
+#  block motion from the middle on it (dxvk_interp_motion.frag: 16x16 blocks, starting from the last frame's vector,
+#  a three-step search), then the frame in between (dxvk_interp_mid.frag; the current frame where the two disagree).
+#  Measured on an Intel UHD (ADL-S GT0.5) through a Linux build of this DXVK: fight 60 -> 51-57 game fps with it
+#  (the first, full-search version: 12). The Linux build needs SDL video and Vulkan loaded (dxvk_sdl2_exts.cpp).
 #  Headers: glslangValidator -V --vn <name> -o generated/<name>.h src/dxvk/shaders/<name>.frag
 # Apply with patch -p1 inside private/deps/dxvk-mobile (after the other dxvk_mobile_*.patch).
 
 --- a/src/dxvk/dxvk_swapchain_blitter.h
 +++ b/src/dxvk/dxvk_swapchain_blitter.h
-@@ -62,6 +62,21 @@
+@@ -62,6 +62,31 @@
        const Rc<DxvkImageView>&  srcView,
        const std::vector<VkRect2D>& rects);
  
@@ -22,17 +25,28 @@
 +            DxvkContext*        ctx,
 +      const Rc<DxvkImageView>&  midView,
 +      const Rc<DxvkImageView>&  motionView,
++      const Rc<DxvkImageView>&  lumaPrevView,
++      const Rc<DxvkImageView>&  lumaCurView,
++      const Rc<DxvkImageView>&  lastMotionView,
 +      const Rc<DxvkImageView>&  prevView,
++      const Rc<DxvkImageView>&  curView,
++            VkRect2D            srcRect);
++
++    /** Port (USFIV): the current frame's brightness at a quarter of its size into \p lumaView (every frame) */
++    void interpLuma(
++            DxvkContext*        ctx,
++      const Rc<DxvkImageView>&  lumaView,
 +      const Rc<DxvkImageView>&  curView,
 +            VkRect2D            srcRect);
 +
      /** Port: the swap chain's pre-rotation (VkSurfaceTransformFlagBitsKHR): the image is drawn rotated */
      void setTransform(uint32_t transform) { m_transform = transform; }
  
-@@ -89,6 +104,11 @@
+@@ -89,6 +114,12 @@
      Rc<DxvkShader>      m_fsCopy;
      Rc<DxvkShader>      m_fsBlit;
      Rc<DxvkShader>      m_fsEasu;           // Port: FSR 1.0 EASU for upscaling (DXVK_FSR=1)
++    Rc<DxvkShader>      m_fsInterpLuma;     // Port: frame interpolation, quarter-size brightness
 +    Rc<DxvkShader>      m_fsInterpMotion;   // Port: frame interpolation, block motion
 +    Rc<DxvkShader>      m_fsInterpMid;      // Port: frame interpolation, the frame in between
 +    Rc<DxvkSampler>     m_samplerInterp;    // Port: linear, clamped to the edge, pixel coordinates
@@ -43,16 +57,17 @@
      Rc<DxvkShader>      m_vs;
 --- a/src/dxvk/dxvk_swapchain_blitter.cpp
 +++ b/src/dxvk/dxvk_swapchain_blitter.cpp
-@@ -6,6 +6,8 @@
+@@ -6,6 +6,9 @@
  #include <dxvk_present_frag.h>
  #include <dxvk_present_frag_blit.h>
  #include <dxvk_present_frag_easu.h>
++#include <dxvk_interp_luma.h>
 +#include <dxvk_interp_mid.h>
 +#include <dxvk_interp_motion.h>
  #include <dxvk_present_frag_ms.h>
  #include <dxvk_present_frag_ms_amd.h>
  #include <dxvk_present_vert.h>
-@@ -110,6 +112,115 @@
+@@ -110,6 +113,132 @@
    }
  
  
@@ -60,6 +75,9 @@
 +          DxvkContext*        ctx,
 +    const Rc<DxvkImageView>&  midView,
 +    const Rc<DxvkImageView>&  motionView,
++    const Rc<DxvkImageView>&  lumaPrevView,
++    const Rc<DxvkImageView>&  lumaCurView,
++    const Rc<DxvkImageView>&  lastMotionView,
 +    const Rc<DxvkImageView>&  prevView,
 +    const Rc<DxvkImageView>&  curView,
 +          VkRect2D            srcRect) {
@@ -67,10 +85,24 @@
 +      srcRect.offset = { 0, 0 };
 +      srcRect.extent = { curView->imageInfo().extent.width, curView->imageInfo().extent.height };
 +    }
-+    const Rc<DxvkImageView> motionIn[2] = { prevView, curView };
-+    this->interpPass(ctx, m_fsInterpMotion, motionView, motionIn, 2, srcRect);
++    const Rc<DxvkImageView> motionIn[3] = { lumaPrevView, lumaCurView, lastMotionView };
++    this->interpPass(ctx, m_fsInterpMotion, motionView, motionIn, 3, srcRect);
 +    const Rc<DxvkImageView> midIn[3] = { prevView, curView, motionView };
 +    this->interpPass(ctx, m_fsInterpMid, midView, midIn, 3, srcRect);
++  }
++
++
++  void DxvkSwapchainBlitter::interpLuma(
++          DxvkContext*        ctx,
++    const Rc<DxvkImageView>&  lumaView,
++    const Rc<DxvkImageView>&  curView,
++          VkRect2D            srcRect) {
++    if (!srcRect.extent.width || !srcRect.extent.height) {
++      srcRect.offset = { 0, 0 };
++      srcRect.extent = { curView->imageInfo().extent.width, curView->imageInfo().extent.height };
++    }
++    const Rc<DxvkImageView> in[1] = { curView };
++    this->interpPass(ctx, m_fsInterpLuma, lumaView, in, 1, srcRect);
 +  }
 +
 +
@@ -168,7 +200,7 @@
    void DxvkSwapchainBlitter::setGammaRamp(
            uint32_t            cpCount,
      const DxvkGammaCp*        cpData) {
-@@ -328,6 +439,11 @@
+@@ -328,6 +457,11 @@
      samplerInfo.usePixelCoord   = VK_TRUE;
      m_samplerPresent = m_device->createSampler(samplerInfo);
  
@@ -180,10 +212,11 @@
      samplerInfo.addressModeU    = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
      samplerInfo.addressModeV    = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
      samplerInfo.addressModeW    = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-@@ -377,6 +493,18 @@
+@@ -377,6 +511,21 @@
        { 1u, 1u, 0u, sizeof(PresenterArgs) },
        fsCodeEasu);
  
++    const SpirvCodeBuffer fsCodeInterpLuma(dxvk_interp_luma);
 +    const SpirvCodeBuffer fsCodeInterpMotion(dxvk_interp_motion);
 +    const SpirvCodeBuffer fsCodeInterpMid(dxvk_interp_mid);
 +    const std::array<DxvkResourceSlot, 3> interpSlots = {{
@@ -191,7 +224,9 @@
 +      { 1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_IMAGE_VIEW_TYPE_2D },
 +      { 2, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_IMAGE_VIEW_TYPE_2D },
 +    }};
-+    m_fsInterpMotion = m_device->createShader(VK_SHADER_STAGE_FRAGMENT_BIT, 2, interpSlots.data(),
++    m_fsInterpLuma = m_device->createShader(VK_SHADER_STAGE_FRAGMENT_BIT, 1, interpSlots.data(),
++      { 0u, 1u, 0u, sizeof(PresenterArgs) }, fsCodeInterpLuma);
++    m_fsInterpMotion = m_device->createShader(VK_SHADER_STAGE_FRAGMENT_BIT, 3, interpSlots.data(),
 +      { 0u, 1u, 0u, sizeof(PresenterArgs) }, fsCodeInterpMotion);
 +    m_fsInterpMid = m_device->createShader(VK_SHADER_STAGE_FRAGMENT_BIT, 3, interpSlots.data(),
 +      { 0u, 1u, 0u, sizeof(PresenterArgs) }, fsCodeInterpMid);
@@ -201,7 +236,7 @@
        fsResourceSlots.size(),
 --- a/src/d3d9/d3d9_swapchain.h
 +++ b/src/d3d9/d3d9_swapchain.h
-@@ -95,6 +95,14 @@
+@@ -95,6 +95,17 @@
      Rc<DxvkContext>           m_context;
      Rc<DxvkSwapchainBlitter>  m_blitter;
  
@@ -209,8 +244,11 @@
 +    // the previous frame, the block motion and the frame in between
 +    bool                      m_interp = false;
 +    bool                      m_interpHavePrev = false;
-+    Rc<DxvkImage>             m_interpPrev, m_interpMid, m_interpMotion;
-+    Rc<DxvkImageView>         m_interpPrevView, m_interpMidRt, m_interpMidView, m_interpMotionRt, m_interpMotionView;
++    bool                      m_interpClear = false;   // the motion fields start at "no motion"
++    uint32_t                  m_interpFlip = 0;        // which luma / motion is this frame's (the other: the last)
++    Rc<DxvkImage>             m_interpPrev, m_interpMid, m_interpLuma[2], m_interpMotion[2];
++    Rc<DxvkImageView>         m_interpPrevView, m_interpMidRt, m_interpMidView;
++    Rc<DxvkImageView>         m_interpLumaRt[2], m_interpLumaView[2], m_interpMotionRt[2], m_interpMotionView[2];
 +    void                      InterpImages(const DxvkImageCreateInfo& back);
 +
      Rc<vk::Presenter>         m_presenter;
@@ -224,7 +262,7 @@
  #include "d3d9_surface.h"
  #include "d3d9_texture.h"
  #include "d3d9_monitor.h"
-@@ -821,8 +822,46 @@
+@@ -821,8 +822,53 @@
    }
  
  
@@ -250,15 +288,22 @@
 +      return m_device->createImageView(img, v);
 +    };
 +    VkExtent3D grid = { (back.extent.width + 15) / 16, (back.extent.height + 15) / 16, 1 };
++    VkExtent3D quarter = { grid.width * 4, grid.height * 4, 1 };
 +    m_interpPrev   = image(back.format, back.extent, VK_IMAGE_USAGE_TRANSFER_DST_BIT);
 +    m_interpMid    = image(back.format, back.extent, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT);
-+    m_interpMotion = image(VK_FORMAT_R16G16B16A16_SFLOAT, grid, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT);
 +    m_interpPrevView   = view(m_interpPrev, VK_IMAGE_USAGE_SAMPLED_BIT);
 +    m_interpMidRt      = view(m_interpMid, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT);
 +    m_interpMidView    = view(m_interpMid, VK_IMAGE_USAGE_SAMPLED_BIT);
-+    m_interpMotionRt   = view(m_interpMotion, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT);
-+    m_interpMotionView = view(m_interpMotion, VK_IMAGE_USAGE_SAMPLED_BIT);
++    for (uint32_t k = 0; k < 2; k++) {
++      m_interpLuma[k]       = image(VK_FORMAT_R8_UNORM, quarter, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT);
++      m_interpLumaRt[k]     = view(m_interpLuma[k], VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT);
++      m_interpLumaView[k]   = view(m_interpLuma[k], VK_IMAGE_USAGE_SAMPLED_BIT);
++      m_interpMotion[k]     = image(VK_FORMAT_R16G16B16A16_SFLOAT, grid, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT);
++      m_interpMotionRt[k]   = view(m_interpMotion[k], VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT);
++      m_interpMotionView[k] = view(m_interpMotion[k], VK_IMAGE_USAGE_SAMPLED_BIT);
++    }
 +    m_interpHavePrev = false;
++    m_interpClear = true;
 +    Logger::info(str::format("DXVK: frame interpolation at ", back.extent.width, "x", back.extent.height));
 +  }
 +
@@ -271,16 +316,24 @@
  
      // Retrieve the image and image view to present
      auto swapImage = m_backBuffers[0]->GetCommonTexture()->GetImage();
-@@ -876,9 +915,26 @@
+@@ -876,9 +922,35 @@
        if (info.transform != VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR)
          dstRect = VkRect2D { { 0, 0 }, { 0, 0 } };
  
 +      Rc<DxvkImageView> shown = swapImageView;
 +      if (m_interp && i == 0) {
 +        InterpImages(swapImage->info());
++        if (m_interpClear) {
++          for (uint32_t k = 0; k < 2; k++)
++            m_context->clearRenderTarget(m_interpMotionRt[k], VK_IMAGE_ASPECT_COLOR_BIT, VkClearValue());
++          m_interpClear = false;
++        }
++        uint32_t c = m_interpFlip, l = c ^ 1;
++        m_blitter->interpLuma(m_context.ptr(), m_interpLumaRt[c], swapImageView, srcRect);
 +        if (m_interpHavePrev) {
-+          m_blitter->interpolate(m_context.ptr(), m_interpMidRt, m_interpMotionRt,
-+            m_interpPrevView, m_backBuffers[0]->GetImageView(false), srcRect);
++          m_blitter->interpolate(m_context.ptr(), m_interpMidRt, m_interpMotionRt[c],
++            m_interpLumaView[l], m_interpLumaView[c], m_interpMotionView[l],
++            m_interpPrevView, swapImageView, srcRect);
 +          shown = m_interpMidView;
 +        }
 +      }
@@ -295,21 +348,65 @@
 +        m_context->copyImage(m_interpPrev, l, VkOffset3D { 0, 0, 0 }, swapImage, l, VkOffset3D { 0, 0, 0 },
 +          swapImage->info().extent);
 +        m_interpHavePrev = true;
++        m_interpFlip ^= 1;
 +      }
  
        { // Port: the runtime's overlay at the screen's resolution (SetAndroidOverlay)
          std::lock_guard<dxvk::mutex> lock(g_overlayMutex);
+--- a/src/dxvk/platform/dxvk_sdl2_exts.cpp
++++ b/src/dxvk/platform/dxvk_sdl2_exts.cpp
+@@ -16,6 +16,11 @@
+     // No dummy window: Android allows only one SDL window, and SDL >= 2.0.8
+     // accepts a null window here.
+     Uint32 extensionCount = 0;
++#ifndef __ANDROID__
++    // Port (USFIV, a Linux build of this DXVK for tests): SDL wants its Vulkan library loaded first there
++    if (!SDL_WasInit(SDL_INIT_VIDEO)) SDL_InitSubSystem(SDL_INIT_VIDEO);
++    SDL_Vulkan_LoadLibrary(nullptr);
++#endif
+     char const* const* extensions = SDL_Vulkan_GetInstanceExtensions(&extensionCount);
+     if (!extensions)
+       throw DxvkError(str::format("SDL3 WSI: Failed to get instance extensions. ", SDL_GetError()));
+--- /dev/null
++++ b/src/dxvk/shaders/dxvk_interp_luma.frag
+@@ -0,0 +1,23 @@
++#version 450
++// Port (USFIV, frame interpolation): the current frame's brightness at a quarter of its size (each texel the
++// average of a 4x4 square, from 4 bilinear reads), for the motion search (dxvk_interp_motion.frag).
++
++layout(binding = 0) uniform sampler2D s_cur;
++
++layout(location = 0) in  vec2 i_coord;
++layout(location = 0) out vec4 o_luma;
++
++layout(push_constant)
++uniform interp_info_t {
++  ivec2 src_offset;
++  uvec2 src_extent;
++};
++
++void main() {
++  vec2 p = vec2(src_offset) + floor(gl_FragCoord.xy) * 4.0 + 2.0;   // the square's centre, in frame pixels
++  vec3 c = textureLod(s_cur, p + vec2(-1.0, -1.0), 0.0).rgb
++         + textureLod(s_cur, p + vec2( 1.0, -1.0), 0.0).rgb
++         + textureLod(s_cur, p + vec2(-1.0,  1.0), 0.0).rgb
++         + textureLod(s_cur, p + vec2( 1.0,  1.0), 0.0).rgb;
++  o_luma = vec4(dot(c * 0.25, vec3(0.299, 0.587, 0.114)));
++}
 --- /dev/null
 +++ b/src/dxvk/shaders/dxvk_interp_motion.frag
-@@ -0,0 +1,54 @@
+@@ -0,0 +1,51 @@
 +#version 450
 +// Port (USFIV, frame interpolation): the motion of one 16x16 block between the previous and the current frame, found
-+// from the middle (symmetric search: the previous frame at p - v/2 against the current one at p + v/2), so the frame
-+// in between has a vector at every block. Coarse search +-32 px in steps of 4, then +-3 px around the best; a small
-+// cost per pixel of motion keeps still things (the HUD) still. Output: (vx, vy, cost, cost of no motion).
++// from the middle (the previous frame at p - v/2 against the current one at p + v/2: every block of the frame in
++// between gets a vector). On the quarter-size brightness (dxvk_interp_luma.frag: a block is 4x4 texels). Starts from
++// the better of no motion and the block's vector of the frame before (motion goes on), then a three-step search
++// (4, 2, 1 texels = 16, 8, 4 pixels) and a half-texel step. A small cost per texel of motion keeps still things (the
++// HUD) still. Output, in frame pixels: (vx, vy, cost, cost of no motion).
 +
-+layout(binding = 0) uniform sampler2D s_prev;
++layout(binding = 0) uniform sampler2D s_prev;      // brightness, quarter size
 +layout(binding = 1) uniform sampler2D s_cur;
++layout(binding = 2) uniform sampler2D s_last;      // this pass's output for the frame before (one texel per block)
 +
 +layout(location = 0) in  vec2 i_coord;
 +layout(location = 0) out vec4 o_motion;
@@ -320,41 +417,35 @@
 +  uvec2 src_extent;
 +};
 +
-+const float BLOCK = 16.0;
-+
-+float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
-+
-+float cost(vec2 centre, vec2 v) {
++float cost(vec2 centre, vec2 v) {                  // centre and v in quarter-size texels
 +  float s = 0.0;
 +  for (int y = 0; y < 4; y++)
 +    for (int x = 0; x < 4; x++) {
-+      vec2 p = centre + (vec2(float(x), float(y)) - 1.5) * 4.0;
-+      float a = luma(textureLod(s_prev, p - v * 0.5, 0.0).rgb);
-+      float b = luma(textureLod(s_cur,  p + v * 0.5, 0.0).rgb);
-+      s += abs(a - b);
++      vec2 p = centre + vec2(float(x), float(y)) - 1.5;
++      s += abs(textureLod(s_prev, p - v * 0.5, 0.0).r - textureLod(s_cur, p + v * 0.5, 0.0).r);
 +    }
-+  return s / 16.0 + length(v) * 0.0008;
++  return s / 16.0 + length(v) * 0.002;
 +}
 +
 +void main() {
-+  vec2 centre = vec2(src_offset) + (floor(gl_FragCoord.xy) + 0.5) * BLOCK;
++  vec2 centre = (floor(gl_FragCoord.xy) + 0.5) * 4.0;
 +  float still = cost(centre, vec2(0.0));
 +  vec2 best = vec2(0.0);
 +  float bestCost = still;
-+  for (int y = -8; y <= 8; y++)
-+    for (int x = -8; x <= 8; x++) {
-+      vec2 v = vec2(float(x), float(y)) * 4.0;
-+      float c = cost(centre, v);
-+      if (c < bestCost) { bestCost = c; best = v; }
-+    }
-+  vec2 coarse = best;
-+  for (int y = -3; y <= 3; y++)
-+    for (int x = -3; x <= 3; x++) {
-+      vec2 v = coarse + vec2(float(x), float(y));
-+      float c = cost(centre, v);
-+      if (c < bestCost) { bestCost = c; best = v; }
-+    }
-+  o_motion = vec4(best, bestCost, still);
++  vec2 pred = textureLod(s_last, floor(gl_FragCoord.xy) + 0.5, 0.0).xy * 0.25;
++  float pc = cost(centre, pred);
++  if (pc < bestCost) { bestCost = pc; best = pred; }
++  for (float step = 4.0; step >= 0.5; step *= 0.5) {
++    vec2 around = best;
++    for (int y = -1; y <= 1; y++)
++      for (int x = -1; x <= 1; x++) {
++        if (x == 0 && y == 0) continue;
++        vec2 v = around + vec2(float(x), float(y)) * step;
++        float c = cost(centre, v);
++        if (c < bestCost) { bestCost = c; best = v; }
++      }
++  }
++  o_motion = vec4(best * 4.0, bestCost, still);
 +}
 --- /dev/null
 +++ b/src/dxvk/shaders/dxvk_interp_mid.frag
