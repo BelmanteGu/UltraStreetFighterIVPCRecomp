@@ -23,3 +23,7 @@ __pycache__/
 *.keys
 *.apk
 Imgs/
+
+# Studies and mock-ups stay local (the owner's choice, 2026-12-11)
+docs/studies/
+docs/mockups/
