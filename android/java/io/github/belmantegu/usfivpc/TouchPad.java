@@ -20,8 +20,9 @@ import org.libsdl.app.SDLActivity;
 /**
  * Touch controls over the game as an arcade stick (docs/mockups/touchpad.html): a bat-top lever on a round gate on
  * the left (8 directions, snapped like a real stick: the angles special moves need), eight red buttons in the Vewlix
- * layout on the right (LP MP HP 3P over LK MK HK 3K; 3P / 3K press the three punches / kicks), START and BACK keys
- * and MENU (the app's pause menu). Each button is a key the runtime maps for player 1 (arrows, U I O / J K L,
+ * layout on the right (LP MP HP 3P over LK MK HK 3K; 3P / 3K press the three punches / kicks), FOCUS (MP + MK, the
+ * Focus Attack: dash cancels) and THROW (LP + LK) over them (Controls, "extras"), START and BACK keys and MENU (the
+ * app's pause menu). Each button is a key the runtime maps for player 1 (arrows, U I O / J K L,
  * Enter, Escape), sent through SDL. Where each control sits, its size, opacity, the vibration and the Xbox letters
  * come from TouchLayout (preferences "controls", written by the Options and the Button positions editor).
  */
@@ -33,13 +34,15 @@ final class TouchPad extends View {
 
     interface SettingsListener { void onOpenSettings(); }
 
-    /* 0-7 the attacks (TouchLayout.NAMES[1..8]), 8 START, 9 BACK, 10 MENU */
-    private static final String[] NAMES = {"LP", "MP", "HP", "3P", "LK", "MK", "HK", "3K", "START", "BACK", "MENU"};
-    private static final String[] XBOX = {"X", "Y", "RB", "LB", "A", "B", "RT", "LT"};
+    /* 0-7 the attacks (TouchLayout.NAMES[1..8]), 8 START, 9 BACK, 10 MENU, 11 FOCUS, 12 THROW (round, as attacks) */
+    private static final String[] NAMES = {"LP", "MP", "HP", "3P", "LK", "MK", "HK", "3K", "START", "BACK", "MENU", "FOCUS", "THROW"};
+    private static final String[] XBOX = {"X", "Y", "RB", "LB", "A", "B", "RT", "LT", "", "", "", "Y+B", "X+A"};
+    private static final int N = NAMES.length;
     private static final int[][] KEYS = {
         {KeyEvent.KEYCODE_U}, {KeyEvent.KEYCODE_I}, {KeyEvent.KEYCODE_O}, {KeyEvent.KEYCODE_U, KeyEvent.KEYCODE_I, KeyEvent.KEYCODE_O},
         {KeyEvent.KEYCODE_J}, {KeyEvent.KEYCODE_K}, {KeyEvent.KEYCODE_L}, {KeyEvent.KEYCODE_J, KeyEvent.KEYCODE_K, KeyEvent.KEYCODE_L},
-        {KeyEvent.KEYCODE_ENTER}, {KeyEvent.KEYCODE_ESCAPE}, {}};
+        {KeyEvent.KEYCODE_ENTER}, {KeyEvent.KEYCODE_ESCAPE}, {},
+        {KeyEvent.KEYCODE_I, KeyEvent.KEYCODE_K}, {KeyEvent.KEYCODE_U, KeyEvent.KEYCODE_J}};
     private static final int[] DIR_KEYS = {KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
                                             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT};
     private static final int STICK = -1, NOTHING = -2, MENU = 10;
@@ -47,13 +50,13 @@ final class TouchPad extends View {
     private SettingsListener settings;
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), text = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF rect = new RectF();
-    private final float[] bx = new float[11], by = new float[11];
+    private final float[] bx = new float[N], by = new float[N];
     private float u, gx, gy, gateR, ballR, bezelR, capR, keyH;
     private int dirX, dirY;                                         /* the lever: -1 / 0 / 1 each */
     private final SparseArray<Integer> owner = new SparseArray<>(); /* pointer -> button, STICK or NOTHING */
-    private final boolean[] down = new boolean[11], dir = new boolean[4];
+    private final boolean[] down = new boolean[N], dir = new boolean[4];
     private final int[] keyCount = new int[512];                    /* a key held by LP and 3P at once goes up once */
-    private boolean haptics = true, letters = true;
+    private boolean haptics = true, letters = true, extras = true;
 
     TouchPad(Context ctx) {
         super(ctx);
@@ -78,6 +81,7 @@ final class TouchPad extends View {
         setAlpha(TouchLayout.opacity(c) / 100f);
         haptics = TouchLayout.haptics(c);
         letters = TouchLayout.letters(c);
+        extras = TouchLayout.extras(c);
         releaseAll();
         if (getWidth() > 0) layout(getWidth(), getHeight());
         invalidate();
@@ -104,14 +108,14 @@ final class TouchPad extends View {
         gateR = 94 * u * s; ballR = 38 * u * s; bezelR = 38 * u * s; capR = 31 * u * s; keyH = 28 * u;
         float[] p = TouchLayout.px(c, "stick", w, h);
         gx = p[0]; gy = p[1];
-        for (int i = 0; i < 11; i++) { p = TouchLayout.px(c, NAMES[i], w, h); bx[i] = p[0]; by[i] = p[1]; }
+        for (int i = 0; i < N; i++) { p = TouchLayout.px(c, NAMES[i], w, h); bx[i] = p[0]; by[i] = p[1]; }
     }
 
     @Override
     protected void onDraw(Canvas c) {
         drawLever(c);
-        for (int i = 0; i < 8; i++) drawButton(c, i);
-        for (int i = 8; i < 11; i++) drawKey(c, i);
+        for (int i = 0; i < N; i++) if (round(i)) drawButton(c, i);
+        for (int i = 8; i <= MENU; i++) drawKey(c, i);
     }
 
     private void drawLever(Canvas c) {
@@ -150,7 +154,7 @@ final class TouchPad extends View {
         c.drawCircle(x, y, r, fill);
         fill.setShader(null);
         float k = r / (31 * u);                                    /* the labels follow the button's size */
-        text.setTextSize(15 * u * k);
+        text.setTextSize((i > MENU ? 11 : 15) * u * k);            /* FOCUS / THROW: five letters */
         c.drawText(NAMES[i], x, y + (letters ? -1 : 5) * u * k, text);
         if (letters) {
             text.setTextSize(10 * u * k);
@@ -186,14 +190,18 @@ final class TouchPad extends View {
         if (Math.hypot(x - gx, y - gy) < gateR * 1.3f) return STICK;
         int best = NOTHING;
         float bestD = Float.MAX_VALUE;
-        for (int i = 0; i < 8; i++) {
+        for (int i = 0; i < N; i++) {
+            if (!round(i)) continue;
             float d = (float) Math.hypot(x - bx[i], y - by[i]);
             if (d < bezelR * 1.15f && d < bestD) { bestD = d; best = i; }
         }
         if (best != NOTHING) return best;
-        for (int i = 8; i < 11; i++) if (Math.abs(x - bx[i]) < 60 * u && Math.abs(y - by[i]) < keyH) return i;
+        for (int i = 8; i <= MENU; i++) if (Math.abs(x - bx[i]) < 60 * u && Math.abs(y - by[i]) < keyH) return i;
         return NOTHING;
     }
+
+    /** A round button: the 8 attacks, and FOCUS / THROW when shown. */
+    private boolean round(int i) { return i < 8 || (i > MENU && extras); }
 
     @Override
     public boolean onTouchEvent(MotionEvent e) {
@@ -213,9 +221,9 @@ final class TouchPad extends View {
                 Integer b = owner.get(e.getPointerId(p));
                 if (b == null || b == NOTHING) continue;
                 if (b == STICK) { lever(e.getX(p), e.getY(p)); continue; }
-                if (b >= 8) continue;
+                if (!round(b)) continue;
                 int now = hit(e.getX(p), e.getY(p));               /* a finger slides from one attack onto the next */
-                if (now >= 0 && now < 8 && now != b) {
+                if (now >= 0 && round(now) && now != b) {
                     press(b, false);
                     press(now, true);
                     owner.put(e.getPointerId(p), now);

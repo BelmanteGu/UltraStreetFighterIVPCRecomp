@@ -81,6 +81,16 @@ final class GameFiles {
         }
     }
 
+    /**
+     * Which copy of the game the folder is: "full" (the Steam folder, about 16 GB), "lite" (the phone package of
+     * tools/pack_game.py, about 6 GB: without the costume packs dlc/02_costume and dlc/04_costume, movies re-encoded)
+     * or "noultra" (no dlc/04_ae2: Arcade Edition only).
+     */
+    static String edition(File dir) {
+        if (!GameFile.isDir(dir, "dlc/04_ae2")) return "noultra";
+        return GameFile.isDir(dir, "dlc/02_costume") && GameFile.isDir(dir, "dlc/04_costume") ? "full" : "lite";
+    }
+
     /** A folder holding SSFIV.exe (any case). */
     static boolean isGame(File dir) {
         String[] names = dir == null ? null : dir.list();

@@ -59,10 +59,7 @@ final class LauncherHost implements LauncherMenu.Host {
             a.runOnUiThread(() -> {
                 busy = false;
                 if (dir != null) {
-                    a.files.setGameDir(dir);
-                    a.say(Texts.get(a, "folderSet") + ": " + dir.getPath());
-                    a.makeArt();
-                    a.refresh();
+                    a.gameChosen(dir);
                     return;
                 }
                 a.say(Texts.get(a, "pickInside"));
@@ -80,7 +77,7 @@ final class LauncherHost implements LauncherMenu.Host {
         work(() -> {
             a.files.unzip(obb, (line, f) -> a.status(Texts.get(a, "busyInstall") + (f >= 0 ? String.format(Locale.ROOT, " %d%%", Math.round(f * 100)) : ""), false));
             if (a.files.gameReady() && !obb.delete()) obb.deleteOnExit();
-        }, a::makeArt);
+        }, () -> { if (a.files.gameReady()) a.gameChosen(a.files.gameDir()); else a.makeArt(); });
         return true;
     }
 
@@ -101,6 +98,7 @@ final class LauncherHost implements LauncherMenu.Host {
         o.put("f_exe", MenuText.get(a, ready ? "yes" : "no"));
         o.put("f_res", MenuText.get(a, res ? "yes" : "no"));
         o.put("f_ultra", MenuText.get(a, ultra ? "yes" : "no"));
+        o.put("f_edition", !ready ? "—" : MenuText.get(a, "ed_" + GameFiles.edition(dir)));
         long[] t = {0, 0};
         walk(a.files.saveDir(), t);
         o.put("savedir", (t[0] == 0 ? Texts.get(a, "savesNone") : Texts.f(a, "savesSummary", (int) t[0], t[1] / 1024.0)).toUpperCase(Locale.ROOT));

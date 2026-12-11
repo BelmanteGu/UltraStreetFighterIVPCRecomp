@@ -28,7 +28,7 @@ import java.util.List;
 final class EditorView extends View implements MenuParts.Owner {
     interface Host { void onEditorClosed(boolean saved); }
 
-    private static final String[] X = {"", "X", "Y", "RB", "LB", "A", "B", "RT", "LT", "", "", ""};
+    private static final String[] X = {"", "X", "Y", "RB", "LB", "A", "B", "RT", "LT", "", "", "", "Y+B", "X+A"};
 
     private final Look k;
     private final Host host;
@@ -77,9 +77,12 @@ final class EditorView extends View implements MenuParts.Owner {
     private float radius(int i) {
         float s = TouchLayout.scale(getContext()) / 100f;
         if (i == 0) return k.px(94) * s;
-        if (i <= 8) return k.px(38) * s;
+        if (i <= 8 || i >= 12) return k.px(38) * s;              /* the attacks, FOCUS, THROW */
         return k.px(30);
     }
+
+    /** FOCUS and THROW (12, 13) only when Controls shows them. */
+    private boolean shown(int i) { return i < 12 || TouchLayout.extras(getContext()); }
 
     private void close(boolean save) {
         if (save) TouchLayout.save(getContext(), pos, getWidth(), getHeight());
@@ -96,7 +99,7 @@ final class EditorView extends View implements MenuParts.Owner {
         if (pos[0] == null) return;
         if (dim) c.drawColor(0x73000000);
         boolean letters = TouchLayout.letters(getContext());
-        for (int i = 0; i < pos.length; i++) control(c, i, letters);
+        for (int i = 0; i < pos.length; i++) if (shown(i)) control(c, i, letters);
         hitBox.clear(); hitDo.clear();
         if (parts != null) chrome(c); else plainChrome(c);
     }
@@ -118,7 +121,7 @@ final class EditorView extends View implements MenuParts.Owner {
             fill.setShader(new RadialGradient(x - br * .28f, y - br * .4f, br * 1.4f, new int[] {0xFF8A8D93, 0xFF2A2B2F, 0xFF0B0B0D, 0xFF000000},
                     new float[] {0, .28f, .62f, 1}, Shader.TileMode.CLAMP));
             c.drawCircle(x, y, br, fill);
-        } else if (i <= 8) {                                      /* the bezel and the red cap */
+        } else if (i <= 8 || i >= 12) {                           /* the bezel and the red cap */
             fill.setShader(new RadialGradient(x, y, r, new int[] {0xFF5A0508, 0xFF5A0508, 0xFF3A0305, 0xFF3A0305},
                     new float[] {0, .64f, .65f, 1}, Shader.TileMode.CLAMP));
             c.drawCircle(x, y, r, fill);
@@ -127,7 +130,7 @@ final class EditorView extends View implements MenuParts.Owner {
                     new float[] {0, .26f, .6f, 1}, Shader.TileMode.CLAMP));
             c.drawCircle(x, y, cr, fill);
             Paint label = k.text(k.m800, 15, 0xFFFFFFFF, true);
-            label.setTextSize(k.px(15) * sc);
+            label.setTextSize(k.px(i >= 12 ? 11 : 15) * sc);
             Look.centred(c, TouchLayout.NAMES[i], x - label.measureText(TouchLayout.NAMES[i]) / 2, y - (letters ? k.px(5) * sc : 0), label);
             if (letters) {
                 Paint small = k.text(k.m800, 10, 0xD9FFFFFF, true);
@@ -210,6 +213,7 @@ final class EditorView extends View implements MenuParts.Owner {
                 dragging = -1;
                 float best = Float.MAX_VALUE;
                 for (int i = 0; i < pos.length; i++) {
+                    if (!shown(i)) continue;
                     float d = (float) Math.hypot(x - pos[i][0], y - pos[i][1]);
                     if (d < radius(i) * 1.3f && d < best) { best = d; dragging = i; }
                 }
@@ -243,8 +247,8 @@ final class EditorView extends View implements MenuParts.Owner {
             case "ok": case "start": close(true); return;
             case "back": close(false); return;
             case "def": load(true); break;
-            case "prev": pick = (pick - 1 + pos.length) % pos.length; break;
-            case "next": case "page": pick = (pick + 1) % pos.length; break;
+            case "prev": do pick = (pick - 1 + pos.length) % pos.length; while (!shown(pick)); break;
+            case "next": case "page": do pick = (pick + 1) % pos.length; while (!shown(pick)); break;
             case "up": move(0, -1); break;
             case "down": move(0, 1); break;
             case "left": move(-1, 0); break;

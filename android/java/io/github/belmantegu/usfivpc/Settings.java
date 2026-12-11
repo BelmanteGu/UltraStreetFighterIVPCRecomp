@@ -34,6 +34,7 @@ final class Settings {
             case "size": return String.valueOf(TouchLayout.scale(c));
             case "haptics": return String.valueOf(TouchLayout.haptics(c));
             case "letters": return String.valueOf(TouchLayout.letters(c));
+            case "extras": return String.valueOf(TouchLayout.extras(c));
             case "net": return String.valueOf(app(c).getBoolean("net", true));
             case "netname": { String n = app(c).getString("netname", ""); return n.isEmpty() ? Online.defaultName() : n; }
             case "netpeer": return app(c).getString("netpeer", "");
@@ -56,6 +57,7 @@ final class Settings {
             case "size": t.putInt(TouchLayout.KEY_SCALE, Integer.parseInt(v)); break;
             case "haptics": t.putBoolean(TouchLayout.KEY_HAPTICS, v.equals("true")); break;
             case "letters": t.putBoolean(TouchLayout.KEY_LETTERS, v.equals("true")); break;
+            case "extras": t.putBoolean(TouchLayout.KEY_EXTRAS, v.equals("true")); break;
             default: return;
         }
         a.commit();

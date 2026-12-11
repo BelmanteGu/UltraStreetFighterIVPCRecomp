@@ -124,6 +124,11 @@ final class Texts {
         t("artMaking", "PREPARING THE GAME'S PICTURES… %1$d / %2$d", "PREPARANDO AS IMAGENS DO JOGO… %1$d / %2$d");
         t("artFailed", "THE GAME'S PICTURES COULD NOT BE MADE: %s", "NÃO FOI POSSÍVEL PREPARAR AS IMAGENS DO JOGO: %s");
         t("allowShort", "Allow \"access to all files\", then come back", "Permita \"acesso a todos os arquivos\" e volte");
+        t("editionFull", "Full game (16 GB): everything is there", "Jogo completo (16 GB): tudo disponível");
+        t("editionLite", "This is the lite version of the game (about 6 GB). Compared with the full Steam folder (16 GB) it lacks:\n\n• the extra costume packs: there is no costume choice on the character select (alternate costumes do not show; an online opponent in one shows in a costume you have)\n• the original movie quality: the movies are re-encoded, smaller\n\nEverything else is the same: the 44 characters, the stages, every mode, online and achievements.",
+                "Esta é a versão reduzida do jogo (cerca de 6 GB). Comparada com a pasta completa da Steam (16 GB), ela não tem:\n\n• os pacotes de trajes extras: não há escolha de traje na seleção de personagem (os trajes alternativos não aparecem; um adversário online com um deles aparece com um traje que você tem)\n• os vídeos na qualidade original: estão recomprimidos, menores\n\nTodo o resto é igual: os 44 personagens, os cenários, todos os modos, o online e as conquistas.");
+        t("editionNoUltra", "This folder has no Ultra DLC (dlc/04_ae2): the game needs Ultra Street Fighter IV. Copy the folder again with the Ultra update installed on Steam.",
+                "Essa pasta não tem a DLC Ultra (dlc/04_ae2): o jogo precisa do Ultra Street Fighter IV. Copie a pasta de novo, com a atualização Ultra instalada na Steam.");
         t("wrongExe", "This SSFIV.exe is another version: the port needs the one from Steam, updated (Ultra Street Fighter IV, 2015). Copy the folder from your Steam installation again.",
                 "Esse SSFIV.exe é de outra versão: o port precisa do executável da Steam, atualizado (Ultra Street Fighter IV, de 2015). Copie de novo a pasta da sua instalação da Steam.");
         t("notGameShort", "No SSFIV.exe in that folder", "Essa pasta não tem o SSFIV.exe");

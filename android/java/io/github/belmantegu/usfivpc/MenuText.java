@@ -24,6 +24,9 @@ final class MenuText {
           "Copy the Steam folder to the device and choose it: Super Street Fighter IV - Arcade Edition (with the Ultra DLC).");
         t("imp_pick", "ESCOLHER PASTA", "CHOOSE FOLDER");
         t("ready", "JOGO PRONTO", "GAME READY");
+        t("ed_full", "COMPLETA (16 GB)", "FULL (16 GB)");
+        t("ed_lite", "REDUZIDA (6 GB)", "LITE (6 GB)");
+        t("ed_noultra", "SEM A DLC ULTRA", "WITHOUT THE ULTRA DLC");
         t("noultra", "JOGO PRONTO (SEM A DLC ULTRA: dlc/04_ae2)", "GAME READY (WITHOUT THE ULTRA DLC: dlc/04_ae2)");
         t("foot_l", "Recompilação estática para Linux e Android", "Static recompilation for Linux and Android");
         t("foot_r", "Arquivos do seu jogo da Steam: nada sai do aparelho", "Files from your own Steam game: nothing leaves the device");

@@ -77,7 +77,7 @@ final class MenuPages {
         for (String[] s : sc) SCALES.put(s[0], s[1]);
         /* the app's defaults (X), where they differ from the mock-up's: LauncherBridge's list */
         String[][] def = {{"lang", "auto"}, {"movies", "true"}, {"fps", "off"}, {"autostart", "false"}, {"touch", "true"}, {"hide", "true"},
-            {"opacity", "100"}, {"size", "100"}, {"haptics", "true"}, {"letters", "true"},
+            {"opacity", "100"}, {"size", "100"}, {"haptics", "true"}, {"letters", "true"}, {"extras", "true"},
             {"net", "true"}, {"netname", ""}, {"netpeer", ""}};
         for (String[] d : def) DEF.put(d[0], d[1]);
 
@@ -110,6 +110,7 @@ final class MenuPages {
         range("size", "TAMANHO", "SIZE", "O tamanho da alavanca e dos botões.", "How big the lever and the buttons are.", 70, 130);
         action("edit", "POSIÇÃO DOS BOTÕES", "BUTTON POSITIONS", "Arraste a alavanca e os botões para onde ficam os seus dedos.", "Drag the lever and the buttons where your thumbs are.", "edit");
         action("reset", "RESTAURAR POSIÇÕES", "RESET POSITIONS", "Devolve os botões para a posição inicial.", "Put the buttons back where they start.", "reset");
+        toggle("extras", "BOTÕES FOCUS E AGARRÃO", "FOCUS AND THROW BUTTONS", "FOCUS aperta MP + MK (Focus Attack, para o dash cancel);\nAGARRÃO aperta LP + LK.", "FOCUS presses MP + MK (Focus Attack, for dash cancels);\nTHROW presses LP + LK.");
         toggle("haptics", "VIBRAÇÃO", "VIBRATION", "Uma vibração curta a cada toque.", "A short vibration on each press.");
         toggle("letters", "LETRAS DO XBOX", "XBOX LETTERS", "Mostra qual botão do Xbox é cada um (X Y RB LB / A B RT LT),\ncomo nas dicas do jogo.", "Show which Xbox button each one is (X Y RB LB / A B RT LT),\nas the game's hints.");
 
@@ -151,6 +152,7 @@ final class MenuPages {
         info("f_dir", "PASTA DO JOGO", "GAME FOLDER", "A pasta da Steam que o launcher lê (sem cópia).", "The Steam folder the launcher reads (no copy).", "");
         info("f_exe", "SSFIV.exe", "SSFIV.exe", "O executável do jogo, que a recompilação traduziu.", "The game's executable, which the recompilation translated.", "");
         info("f_res", "resource", "resource", "Os personagens, cenários, sons e menus.", "The characters, stages, sounds and menus.", "");
+        info("f_edition", "VERSÃO DOS ARQUIVOS", "FILES' VERSION", "Completa: a pasta da Steam (16 GB). Reduzida: o pacote de 6 GB,\nsem os trajes extras e com os vídeos recomprimidos.", "Full: the Steam folder (16 GB). Lite: the 6 GB package,\nwithout the extra costumes and with the movies re-encoded.", "");
         info("f_ultra", "ULTRA (dlc/04_ae2)", "ULTRA (dlc/04_ae2)", "A atualização Ultra: personagens e menus novos.", "The Ultra update: new characters and menus.", "");
         action("f_again", "IMPORTAR DE NOVO", "IMPORT AGAIN", "Escolhe outra pasta do jogo.", "Choose another game folder.", "reimport");
         page = null;

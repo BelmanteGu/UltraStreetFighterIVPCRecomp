@@ -187,6 +187,23 @@ public class LauncherActivity extends Activity implements EditorView.Host {
     // ---- Starting the game ----
 
     /** Why the game cannot start now (null: it can). */
+    /**
+     * A game folder was found, picked or unpacked: its SSFIV.exe must be the Steam build (else nothing is set and the
+     * player is told why); then the player is told which copy it is, the lite one with what it lacks.
+     */
+    boolean gameChosen(File dir) {
+        if (!GameFiles.exeSupported(dir)) { alert(Texts.get(this, "wrongExe") + "\n\n" + dir.getPath()); return false; }
+        files.setGameDir(dir);
+        switch (GameFiles.edition(dir)) {
+            case "lite": alert(Texts.get(this, "editionLite")); break;
+            case "noultra": alert(Texts.get(this, "editionNoUltra")); break;
+            default: say(Texts.get(this, "editionFull")); break;
+        }
+        makeArt();
+        refresh();
+        return true;
+    }
+
     String cannotPlay() {
         if (!files.gameReady()) return Texts.get(this, "locked");
         if (files.outsideApp() && !files.storageAllowed()) return Texts.get(this, "allowShort");
@@ -350,7 +367,7 @@ public class LauncherActivity extends Activity implements EditorView.Host {
         if (request == PICK_FOLDER) {
             if (uri != null) {
                 File dir = GameFiles.treeToPath(uri);                       /* read where it is: no copy of 16 GB */
-                if (GameFiles.isGame(dir)) { files.setGameDir(dir); say(Texts.get(this, "folderSet")); makeArt(); }
+                if (GameFiles.isGame(dir)) gameChosen(dir);
                 else { say(Texts.get(this, "notGameShort")); alert(Texts.get(this, "notGame") + "\n\n" + dir.getPath()); }
             }
             refresh();
