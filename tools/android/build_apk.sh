@@ -15,7 +15,8 @@ SDL3_SRC=${SDL3_SRC:-$PWD/private/deps/SDL3-3.4.0}   # its Java (zlib)
 W=private/android/apk
 export PATH="$JDK/bin:$PATH"   # d8 and apksigner run on Java
 rm -rf $W; mkdir -p $W/res $W/gen $W/classes $W/compiled $W/assets
-VERSION=1.0
+VERSION=1.1
+VERSION_CODE=4                                 # raise it at every release (Android installs over only a higher one)
 
 # the icon (Capcom's art: kept out of the repository), made into Android resources
 .venv/bin/python -I - <<'EOF'
@@ -39,7 +40,7 @@ cp -r android/res/* $W/res/
 
 $BT/aapt2 compile --dir $W/res -o $W/compiled/res.zip
 $BT/aapt2 link -o $W/base.apk -I $JAR --manifest android/AndroidManifest.xml --java $W/gen \
-  --min-sdk-version 29 --target-sdk-version 34 --version-code 3 --version-name $VERSION ${USF_DEBUGGABLE:+--debug-mode} \
+  --min-sdk-version 29 --target-sdk-version 34 --version-code $VERSION_CODE --version-name $VERSION ${USF_DEBUGGABLE:+--debug-mode} \
   -A $W/assets $W/compiled/res.zip
 
 # what Gradle would generate: the build type and the manifest's id (assets/game/<MENU_GAME>.json)
