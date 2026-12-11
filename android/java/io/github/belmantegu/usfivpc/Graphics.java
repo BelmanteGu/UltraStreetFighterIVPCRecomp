@@ -29,7 +29,7 @@ final class Graphics {
      *  shown for 2 vblanks, runtime/src/d3d9/dxvk_bridge.c). The game's logic always keeps its 60 steps a second (its
      *  FrameRate stays FIXED: at 30 it runs 2 steps per frame; checked on the PC, the attract demo's fight starts at
      *  the same second at 30 and at 60). For phones that draw 40-50: an even 30 instead of jerks. */
-    static final String[] FRAMES = {"f60", "f30"};
+    static final String[] FRAMES = {"f60", "f30", "f120"};   /* f120: 60 frames of the game, 120 shown (interpolated) */
     /** VSYNC: on, the panel paces the frames (60 Hz asked by GameActivity; 30 = 2 vblanks a frame); off, DXVK's time
      *  limiter does (USF_VSYNC_OFF), without waiting for the panel (MAILBOX: still no tearing). */
     static final String[] VSYNC = {"on", "off"};
@@ -111,11 +111,12 @@ final class Graphics {
 
     /** The runtime's switches for these options, as name / value pairs (GameActivity sets them before the game). */
     static String[][] env(Context c) {
-        String[][] out = new String[KEYS.length + 7][];
+        String[][] out = new String[KEYS.length + 8][];
         for (int i = 0; i < KEYS.length; i++) out[i] = new String[] {"USF_GFX_" + KEYS[i][1], get(c, KEYS[i][0]).toUpperCase()};
         out[KEYS.length] = new String[] {"USF_GPU_DRIVER", get(c, "gdriver")};
         out[KEYS.length + 1] = new String[] {"DXVK_LEAN_SAMPLING", get(c, "glean").equals("true") ? "1" : "0"};
         out[KEYS.length + 2] = new String[] {"USF_FPS", get(c, "gframes").equals("f30") ? "30" : null};
+        out[KEYS.length + 7] = new String[] {"USF_INTERP", get(c, "gframes").equals("f120") ? "1" : null};
         out[KEYS.length + 3] = new String[] {"USF_VSYNC_OFF", get(c, "gvsync").equals("off") ? "1" : null};
         boolean compat = get(c, "gcompat").equals("on");
         out[KEYS.length + 4] = new String[] {"DXVK_FRAG_BARRIERS", compat ? "0" : null};

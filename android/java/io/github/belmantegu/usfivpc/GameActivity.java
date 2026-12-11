@@ -191,6 +191,9 @@ public class GameActivity extends SDLActivity implements TouchPad.SettingsListen
      *  The rate goes to the runtime as USF_DISPLAY_HZ: at 60 the vsync paces the game and DXVK's limiter is left off
      *  (runtime/src/d3d9/dxvk_bridge.c; both together: 55 fps). */
     private void prefer60Hz() {
+        /* FRAME RATE 120 (interpolated): the panel at 120 Hz, the game still at 60 (runtime/src/d3d9/dxvk_bridge.c
+           then shows a frame made in between before each of the game's: dxvk_mobile_interp.patch) */
+        final float target = "f120".equals(Graphics.get(this, "gframes")) ? 120 : 60;
         setenv("USF_DISPLAY_HZ", null);
         if (android.os.Build.VERSION.SDK_INT < 30) return;
         android.view.Display d = getDisplay();
@@ -203,13 +206,18 @@ public class GameActivity extends SDLActivity implements TouchPad.SettingsListen
             float[] all = java.util.Arrays.copyOf(alt, alt.length + 1);
             all[alt.length] = m.getRefreshRate();
             for (float r : all)
-                if (best == null || Math.abs(r - 60) < Math.abs(rate - 60)
-                        || (Math.abs(r - 60) == Math.abs(rate - 60) && r == m.getRefreshRate())) { best = m; rate = r; }
+                if (best == null || Math.abs(r - target) < Math.abs(rate - target)
+                        || (Math.abs(r - target) == Math.abs(rate - target) && r == m.getRefreshRate())) { best = m; rate = r; }
         }
         if (best == null) return;
         /* no 60 Hz listed (the A32 shows apps only its 90 Hz mode, though the panel runs at 60 too): ask for the rate
            alone; the system picks a mode that gives it */
-        if (Math.abs(rate - 60) > 1) { best = cur; rate = 60; }
+        if (target == 120 && Math.abs(rate - 120) > 1) {      /* no 120 Hz panel: no interpolation, 60 as before */
+            setenv("USF_INTERP", null);
+            prefer60HzOnly(d, cur);
+            return;
+        }
+        if (Math.abs(rate - target) > 1) { best = cur; rate = target; }
         boolean own = rate == best.getRefreshRate();
         android.view.WindowManager.LayoutParams lp = getWindow().getAttributes();
         lp.preferredDisplayModeId = own ? best.getModeId() : 0;
@@ -217,6 +225,16 @@ public class GameActivity extends SDLActivity implements TouchPad.SettingsListen
         getWindow().setAttributes(lp);
         setenv("USF_DISPLAY_HZ", String.valueOf(Math.round(rate)));
         Log.i(TAG, "display: " + rate + " Hz (" + (own ? "mode " + best.getModeId() : "alternative of mode " + best.getModeId()) + ")");
+    }
+
+    /** The 60 Hz request alone (the interpolation asked on a panel without 120 Hz). */
+    private void prefer60HzOnly(android.view.Display d, android.view.Display.Mode cur) {
+        android.view.WindowManager.LayoutParams lp = getWindow().getAttributes();
+        lp.preferredDisplayModeId = 0;
+        lp.preferredRefreshRate = 60;
+        getWindow().setAttributes(lp);
+        setenv("USF_DISPLAY_HZ", "60");
+        Log.i(TAG, "display: 60 Hz (no 120 Hz mode for the interpolation)");
     }
 
     /** The runtime's call for each new unlock (runtime/src/android_ach.c, the game thread): the texts as UTF-8, the

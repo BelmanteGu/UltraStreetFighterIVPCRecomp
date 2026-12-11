@@ -120,6 +120,9 @@ int dxb_enabled(void) {
      * present interval 2) instead of the time limiter, which let frames miss a vblank (Galaxy A32: 28.4 fps, frames
      * of 33 and 50 ms). The game (FrameRate FIXED) keeps its 60 logic steps a second by running 2 per frame. */
     if (fps > 0 && panel && abs(panel - 2 * fps) <= 1) { interval = 2; limit = 0; }
+    /* FRAME RATE 120 (USF_INTERP, GameActivity): a 120 Hz panel for the game's 60: DXVK shows a frame made in between
+       (block motion, tools/android/dxvk_mobile_interp.patch) before each of the game's, on the first of its 2 vblanks */
+    if (interval == 2 && fps == 60 && getenv("USF_INTERP")) setenv("DXVK_INTERP", "1", 1);
 #endif
     /* cachedWriteOnlyBuffers: the dynamic buffers in cached system memory, not video memory mapped over PCIe. The
      * bridge copies the game's vertices into them at each draw (3 MB a frame in a race), and those writes ran at
